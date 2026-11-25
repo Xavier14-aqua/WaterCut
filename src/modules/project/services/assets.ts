@@ -277,16 +277,12 @@ export function updateAssetTags(
   tagsInput: unknown,
 ): Project {
   const tags = z.string().max(500).parse(tagsInput);
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     const result = db
       .prepare('UPDATE assets SET tags = ? WHERE id = ?')
       .run(tags, assetId);
     if (result.changes !== 1) throw new Error('素材不存在');
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  });
 }
 
 export function deleteAsset(directory: string, assetId: string): Project {

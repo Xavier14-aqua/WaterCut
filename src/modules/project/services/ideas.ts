@@ -10,8 +10,6 @@ import type {
   LibraryIdea,
 } from '../../../shared/models';
 
-import { openDatabase } from '../database';
-
 import { readProject } from '../repositories/read-project';
 
 import { mutateProject } from '../transaction';
@@ -20,8 +18,7 @@ import { attachAssetRow } from '../repositories/asset-rows';
 
 export function addIdea(directory: string, textInput: unknown): Project {
   const text = z.string().trim().min(1).max(4000).parse(textInput);
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     const count = (
       db.prepare('SELECT COUNT(*) AS count FROM ideas').get() as {
         count: number;
@@ -36,10 +33,7 @@ export function addIdea(directory: string, textInput: unknown): Project {
       Math.floor(count / 4) * 150,
       new Date().toISOString(),
     );
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  });
 }
 
 export function updateIdea(
@@ -53,9 +47,7 @@ export function updateIdea(
     ...old,
     ...z.record(z.string(), z.unknown()).parse(input),
   });
-  const db = openDatabase(directory);
-  try {
-    db.exec('BEGIN IMMEDIATE');
+  return mutateProject(directory, (db) => {
     const result = db
       .prepare(
         'UPDATE ideas SET text=?,tags=?,notes=?,kind=?,payload_json=?,occurred_at=? WHERE id=?',
@@ -85,36 +77,18 @@ export function updateIdea(
         m.outMs,
       );
     }
-    db.exec('COMMIT');
-  } catch (e) {
-    if (db.isTransaction) db.exec('ROLLBACK');
-    throw e;
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  });
 }
 
 export function deleteIdea(directory: string, id: string): Project {
-  const db = openDatabase(directory);
-  try {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      db.prepare('DELETE FROM board_edges WHERE source = ? OR target = ?').run(
-        id,
-        id,
-      );
-      const result = db.prepare('DELETE FROM ideas WHERE id = ?').run(id);
-      if (result.changes !== 1) throw new Error('灵感不存在');
-      db.exec('COMMIT');
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  return mutateProject(directory, (db) => {
+    db.prepare('DELETE FROM board_edges WHERE source = ? OR target = ?').run(
+      id,
+      id,
+    );
+    const result = db.prepare('DELETE FROM ideas WHERE id = ?').run(id);
+    if (result.changes !== 1) throw new Error('灵感不存在');
+  });
 }
 
 export function moveIdea(
@@ -126,17 +100,13 @@ export function moveIdea(
   const coordinate = z.number().finite().min(-100000).max(100000);
   const x = coordinate.parse(xInput),
     y = coordinate.parse(yInput);
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     if (
       db.prepare('UPDATE ideas SET x = ?, y = ? WHERE id = ?').run(x, y, id)
         .changes !== 1
     )
       throw new Error('灵感不存在');
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  });
 }
 
 export function connectIdeas(
@@ -152,37 +122,28 @@ export function connectIdeas(
   const sourceHandle = handle.parse(sourceHandleInput),
     targetHandle = handle.parse(targetHandleInput);
   if (source === target) throw new Error('不能将卡片连接到自身');
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     for (const id of [source, target])
       if (!db.prepare('SELECT 1 FROM ideas WHERE id = ?').get(id))
         throw new Error('灵感不存在');
     db.prepare(
       'INSERT OR IGNORE INTO board_edges (id, source, target, source_handle, target_handle) VALUES (?, ?, ?, ?, ?)',
     ).run(randomUUID(), source, target, sourceHandle, targetHandle);
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  });
 }
 
 export function disconnectIdeas(directory: string, idInput: unknown): Project {
   const id = z.string().uuid().parse(idInput);
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     if (
       db.prepare('DELETE FROM board_edges WHERE id = ?').run(id).changes !== 1
     )
       throw new Error('连线不存在');
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  });
 }
 
 export function attachIdeaAsset(directory: string, assetId: string): Project {
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     const row = db
       .prepare('SELECT name,kind FROM assets WHERE id = ?')
       .get(assetId) as
@@ -198,7 +159,6 @@ export function attachIdeaAsset(directory: string, assetId: string): Project {
       }
     ).count;
     const id = randomUUID();
-    db.exec('BEGIN IMMEDIATE');
     db.prepare(
       'INSERT INTO ideas (id,text,source_asset_id,x,y,recorded_at) VALUES (?,?,?,?,?,?)',
     ).run(
@@ -214,11 +174,7 @@ export function attachIdeaAsset(directory: string, assetId: string): Project {
       assetId,
       row.kind,
     );
-    db.exec('COMMIT');
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  });
 }
 
 export function createIdea(directory: string, input: unknown): Project {

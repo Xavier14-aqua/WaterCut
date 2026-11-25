@@ -25,6 +25,20 @@ const modules: Record<DataModule, Record<string, unknown>> = {
 };
 const controllers = new Map<string, AbortController>();
 let queue: Promise<unknown> = Promise.resolve();
+// Pooled project connections serve only short project edits and the envelope
+// re-read that follows them. Library, media and AI reads may run alongside the
+// pool on fresh connections; jobs and the other modules may copy, move or
+// replace project folders, so the pool is closed before they start.
+const pooledRequest = (module: DataModule, method: string, job?: boolean) =>
+  !job &&
+  (module === 'project' ||
+    (module === 'workspace' && method === 'projectEnvelope'));
+const keepsPool = (module: DataModule, method: string, job?: boolean) =>
+  pooledRequest(module, method, job) ||
+  (!job &&
+    (module === 'library' || module === 'media' || module === 'proposals'));
+let idleClose: ReturnType<typeof setTimeout> | undefined;
+let pending = 0;
 parentPort!.on('message', (message: DataRequest | DataCancellation) => {
   if ('cancel' in message) {
     controllers.get(message.cancel)?.abort();
@@ -33,10 +47,14 @@ parentPort!.on('message', (message: DataRequest | DataCancellation) => {
   const { id, module, method, args, job } = message;
   const controller = job ? new AbortController() : undefined;
   if (controller) controllers.set(id, controller);
+  pending++;
+  clearTimeout(idleClose);
   queue = queue
     .catch(() => undefined)
     .then(async () => {
       try {
+        if (!keepsPool(module, method, job)) project.closePooledDatabases();
+        project.setConnectionReuse(pooledRequest(module, method, job));
         const allowed =
           Object.hasOwn(workerMethods, module) &&
           (workerMethods[module] as readonly string[] | undefined)?.includes(
@@ -71,6 +89,9 @@ parentPort!.on('message', (message: DataRequest | DataCancellation) => {
         });
       } finally {
         controllers.delete(id);
+        // Release project files shortly after the last request settles.
+        if (--pending === 0)
+          idleClose = setTimeout(() => project.closePooledDatabases(), 3000);
       }
     });
 });

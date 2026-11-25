@@ -12,10 +12,6 @@ import type { Project, LibraryAsset } from '../../../shared/models';
 
 import { shotSchema } from '../validation';
 
-import { openDatabase } from '../database';
-
-import { readProject } from '../repositories/read-project';
-
 import { reorderRows } from '../repositories/order';
 
 import { mutateProject } from '../transaction';
@@ -24,39 +20,26 @@ import { attachAssetRow } from '../repositories/asset-rows';
 
 export function appendDraftShots(directory: string, input: unknown): Project {
   const shots = z.array(shotSchema).min(1).max(10).parse(input);
-  const db = openDatabase(directory);
-  try {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const next = db
+  return mutateProject(directory, (db) => {
+    const next = db
+      .prepare('SELECT COALESCE(MAX(position), -1) + 1 AS position FROM shots')
+      .get() as {
+      position: number;
+    };
+    shots.forEach((shot, index) =>
+      db
         .prepare(
-          'SELECT COALESCE(MAX(position), -1) + 1 AS position FROM shots',
+          'INSERT INTO shots (id, position, description, action_dialogue, duration_ms) VALUES (?, ?, ?, ?, ?)',
         )
-        .get() as {
-        position: number;
-      };
-      shots.forEach((shot, index) =>
-        db
-          .prepare(
-            'INSERT INTO shots (id, position, description, action_dialogue, duration_ms) VALUES (?, ?, ?, ?, ?)',
-          )
-          .run(
-            randomUUID(),
-            next.position + index,
-            shot.description,
-            shot.actionDialogue,
-            shot.durationMs,
-          ),
-      );
-      db.exec('COMMIT');
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+        .run(
+          randomUUID(),
+          next.position + index,
+          shot.description,
+          shot.actionDialogue,
+          shot.durationMs,
+        ),
+    );
+  });
 }
 
 export function linkAsset(
@@ -64,41 +47,7 @@ export function linkAsset(
   shotId: string,
   assetId: string,
 ): Project {
-  const db = openDatabase(directory);
-  try {
-    if (
-      !db.prepare('SELECT 1 FROM shots WHERE id = ?').get(shotId) ||
-      !db
-        .prepare("SELECT 1 FROM assets WHERE id = ? AND kind != 'audio'")
-        .get(assetId)
-    )
-      throw new Error('镜头或画面素材不存在');
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      db.prepare(
-        'INSERT OR IGNORE INTO shot_candidates (shot_id, asset_id) VALUES (?, ?)',
-      ).run(shotId, assetId);
-      db.prepare(
-        'INSERT INTO shot_assets (shot_id, asset_id) VALUES (?, ?) ON CONFLICT(shot_id) DO UPDATE SET asset_id = excluded.asset_id, in_ms = 0, out_ms = NULL,source_select_id=NULL,source_select_version=NULL,source_select_name=NULL',
-      ).run(shotId, assetId);
-      db.exec('COMMIT');
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
-}
-
-export function addCandidate(
-  directory: string,
-  shotId: string,
-  assetId: string,
-): Project {
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     if (
       !db.prepare('SELECT 1 FROM shots WHERE id = ?').get(shotId) ||
       !db
@@ -109,10 +58,29 @@ export function addCandidate(
     db.prepare(
       'INSERT OR IGNORE INTO shot_candidates (shot_id, asset_id) VALUES (?, ?)',
     ).run(shotId, assetId);
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+    db.prepare(
+      'INSERT INTO shot_assets (shot_id, asset_id) VALUES (?, ?) ON CONFLICT(shot_id) DO UPDATE SET asset_id = excluded.asset_id, in_ms = 0, out_ms = NULL,source_select_id=NULL,source_select_version=NULL,source_select_name=NULL',
+    ).run(shotId, assetId);
+  });
+}
+
+export function addCandidate(
+  directory: string,
+  shotId: string,
+  assetId: string,
+): Project {
+  return mutateProject(directory, (db) => {
+    if (
+      !db.prepare('SELECT 1 FROM shots WHERE id = ?').get(shotId) ||
+      !db
+        .prepare("SELECT 1 FROM assets WHERE id = ? AND kind != 'audio'")
+        .get(assetId)
+    )
+      throw new Error('镜头或画面素材不存在');
+    db.prepare(
+      'INSERT OR IGNORE INTO shot_candidates (shot_id, asset_id) VALUES (?, ?)',
+    ).run(shotId, assetId);
+  });
 }
 
 export function removeCandidate(
@@ -120,8 +88,7 @@ export function removeCandidate(
   shotId: string,
   assetId: string,
 ): Project {
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     if (
       db
         .prepare('SELECT 1 FROM shot_assets WHERE shot_id = ? AND asset_id = ?')
@@ -131,10 +98,7 @@ export function removeCandidate(
     db.prepare(
       'DELETE FROM shot_candidates WHERE shot_id = ? AND asset_id = ?',
     ).run(shotId, assetId);
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  });
 }
 
 export function linkAudio(
@@ -142,8 +106,7 @@ export function linkAudio(
   shotId: string,
   assetId: string,
 ): Project {
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     const row = db
       .prepare('SELECT kind FROM assets WHERE id = ?')
       .get(assetId) as
@@ -159,40 +122,26 @@ export function linkAudio(
     db.prepare(
       'INSERT INTO shot_audio (shot_id, asset_id) VALUES (?, ?) ON CONFLICT(shot_id) DO UPDATE SET asset_id = excluded.asset_id',
     ).run(shotId, assetId);
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  });
 }
 
 export function deleteShot(directory: string, id: string): Project {
-  const db = openDatabase(directory);
-  try {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      db.prepare('DELETE FROM shot_assets WHERE shot_id = ?').run(id);
-      db.prepare('DELETE FROM shot_audio WHERE shot_id = ?').run(id);
-      db.prepare('DELETE FROM shot_candidates WHERE shot_id = ?').run(id);
-      const result = db.prepare('DELETE FROM shots WHERE id = ?').run(id);
-      if (result.changes !== 1) throw new Error('镜头不存在');
-      const rows = db
-        .prepare('SELECT id FROM shots ORDER BY position, id')
-        .all() as Array<{
-        id: string;
-      }>;
-      reorderRows(
-        db,
-        rows.map((row) => row.id),
-      );
-      db.exec('COMMIT');
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  return mutateProject(directory, (db) => {
+    db.prepare('DELETE FROM shot_assets WHERE shot_id = ?').run(id);
+    db.prepare('DELETE FROM shot_audio WHERE shot_id = ?').run(id);
+    db.prepare('DELETE FROM shot_candidates WHERE shot_id = ?').run(id);
+    const result = db.prepare('DELETE FROM shots WHERE id = ?').run(id);
+    if (result.changes !== 1) throw new Error('镜头不存在');
+    const rows = db
+      .prepare('SELECT id FROM shots ORDER BY position, id')
+      .all() as Array<{
+      id: string;
+    }>;
+    reorderRows(
+      db,
+      rows.map((row) => row.id),
+    );
+  });
 }
 
 export function moveShot(
@@ -200,8 +149,7 @@ export function moveShot(
   id: string,
   offset: -1 | 1,
 ): Project {
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     const rows = db
       .prepare('SELECT id FROM shots ORDER BY position, id')
       .all() as Array<{
@@ -211,21 +159,11 @@ export function moveShot(
     if (index < 0 || index + offset < 0 || index + offset >= rows.length)
       throw new Error('无法移动该镜头');
     [rows[index], rows[index + offset]] = [rows[index + offset], rows[index]];
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      reorderRows(
-        db,
-        rows.map((row) => row.id),
-      );
-      db.exec('COMMIT');
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+    reorderRows(
+      db,
+      rows.map((row) => row.id),
+    );
+  });
 }
 
 export function updateTrim(
@@ -248,8 +186,7 @@ export function updateTrim(
     .nullable()
     .parse(outMsInput);
   if (outMs !== null && outMs <= inMs) throw new Error('出点必须晚于入点');
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     const link = db
       .prepare(`SELECT a.duration_ms FROM shot_assets sa JOIN assets a ON a.id = sa.asset_id
       WHERE sa.shot_id = ? AND a.kind = 'video'`)
@@ -267,43 +204,27 @@ export function updateTrim(
     db.prepare(
       'UPDATE shot_assets SET in_ms = ?, out_ms = ? WHERE shot_id = ?',
     ).run(inMs, outMs, shotId);
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  });
 }
 
 export function addShot(directory: string, input: unknown): Project {
   const shot = shotSchema.parse(input);
-  const db = openDatabase(directory);
-  try {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const next = db
-        .prepare(
-          'SELECT COALESCE(MAX(position), -1) + 1 AS position FROM shots',
-        )
-        .get() as {
-        position: number;
-      };
-      db.prepare(
-        'INSERT INTO shots (id, position, description, action_dialogue, duration_ms) VALUES (?, ?, ?, ?, ?)',
-      ).run(
-        randomUUID(),
-        next.position,
-        shot.description,
-        shot.actionDialogue,
-        shot.durationMs,
-      );
-      db.exec('COMMIT');
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  return mutateProject(directory, (db) => {
+    const next = db
+      .prepare('SELECT COALESCE(MAX(position), -1) + 1 AS position FROM shots')
+      .get() as {
+      position: number;
+    };
+    db.prepare(
+      'INSERT INTO shots (id, position, description, action_dialogue, duration_ms) VALUES (?, ?, ?, ?, ?)',
+    ).run(
+      randomUUID(),
+      next.position,
+      shot.description,
+      shot.actionDialogue,
+      shot.durationMs,
+    );
+  });
 }
 
 export function updateShot(
@@ -316,18 +237,14 @@ export function updateShot(
       description: z.string().trim().max(4000),
     })
     .parse(input);
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     const result = db
       .prepare(
         'UPDATE shots SET description = ?, action_dialogue = ?, duration_ms = ? WHERE id = ?',
       )
       .run(shot.description, shot.actionDialogue, shot.durationMs, id);
     if (result.changes !== 1) throw new Error('镜头不存在');
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  });
 }
 
 export function updateShotMetadata(

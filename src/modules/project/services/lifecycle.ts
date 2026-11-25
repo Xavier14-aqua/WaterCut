@@ -16,7 +16,7 @@ import type { Project } from '../../../shared/models';
 
 import { nameSchema } from '../validation';
 
-import { databaseFile, openDatabase } from '../database';
+import { databaseFile } from '../database';
 
 import {
   additions,
@@ -74,13 +74,9 @@ export function createProject(root: string, nameInput: unknown): Project {
 
 export function renameProject(directory: string, nameInput: unknown): Project {
   const name = nameSchema.parse(nameInput);
-  const db = openDatabase(directory);
-  try {
+  return mutateProject(directory, (db) => {
     db.prepare('UPDATE project SET name = ?').run(name);
-  } finally {
-    db.close();
-  }
-  return readProject(directory);
+  });
 }
 
 export function forkProjectIdentity(directory: string): Project {

@@ -35,15 +35,22 @@ export function registerMediaProtocol(context: ApplicationContext) {
         return new Response('Forbidden', {
           status: 403,
         });
-      return net.fetch(pathToFileURL(real).toString()).then((response) => {
-        const headers = new Headers(response.headers);
-        headers.set('Access-Control-Allow-Origin', '*');
-        return new Response(response.body, {
-          status: response.status,
-          statusText: response.statusText,
-          headers,
+      // Forward Range so <video>/<audio> can seek with 206 partial reads
+      // instead of streaming the whole file from the start.
+      const range = request.headers.get('Range');
+      return net
+        .fetch(pathToFileURL(real).toString(), {
+          headers: range ? { Range: range } : undefined,
+        })
+        .then((response) => {
+          const headers = new Headers(response.headers);
+          headers.set('Access-Control-Allow-Origin', '*');
+          return new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers,
+          });
         });
-      });
     } catch {
       return new Response('Not found', {
         status: 404,

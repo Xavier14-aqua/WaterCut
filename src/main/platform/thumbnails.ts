@@ -48,6 +48,8 @@ export async function thumbnail(
   }
 }
 
+const inFlight = new Set<string>();
+
 export async function thumbnails(
   project: Project,
   sender: WebContents,
@@ -57,16 +59,23 @@ export async function thumbnails(
     thumbnail: string;
   }>,
 ) {
+  const assets = new Map(project.assets.map((a) => [a.id, a]));
   for (const item of files) {
-    const asset = project.assets.find((a) => a.id === item.id);
+    const asset = assets.get(item.id);
     if (
       !asset ||
       asset.kind === 'audio' ||
       !item.file ||
+      inFlight.has(item.thumbnail) ||
       existsSync(item.thumbnail)
     )
       continue;
-    await thumbnail(item.file, item.thumbnail);
-    if (!sender.isDestroyed()) sender.send('asset:thumbnail-ready', item.id);
+    inFlight.add(item.thumbnail);
+    try {
+      await thumbnail(item.file, item.thumbnail);
+      if (!sender.isDestroyed()) sender.send('asset:thumbnail-ready', item.id);
+    } finally {
+      inFlight.delete(item.thumbnail);
+    }
   }
 }

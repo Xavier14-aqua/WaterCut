@@ -1,10 +1,7 @@
-import { openDatabase } from '../database';
+import { withProjectDatabase } from '../database';
 
 export function markCatalogSynced(directory: string, revision: number): void {
-  const db = openDatabase(directory);
-  try {
+  withProjectDatabase(directory, (db) => {
     db.prepare('DELETE FROM outbox WHERE project_revision<=?').run(revision);
-  } finally {
-    db.close();
-  }
+  });
 }

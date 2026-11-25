@@ -1,7 +1,12 @@
 // Public module API. Implementations keep one owner for each operation.
 export type * from '../../shared/models';
 export { CURRENT_VERSION } from './migrations/schema';
-export { localAssetPath, openDatabase } from './database';
+export {
+  closePooledDatabases,
+  localAssetPath,
+  openDatabase,
+  setConnectionReuse,
+} from './database';
 export { readProject } from './repositories/read-project';
 export { mutateProject } from './transaction';
 export {

@@ -31,106 +31,159 @@ export interface AIProvider {
     key: string,
   ): Promise<DraftShot[]>;
 }
-export const openAIProvider: AIProvider = {
-  suggest: generateSuggestions,
-  async generateDraft(ideas, model, key) {
-    if (!ideas.length || ideas.length > 30)
-      throw new Error('请选择 1～30 张灵感卡片');
-    if (!model.trim()) throw new Error('请先填写模型名称');
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 60000);
+async function requestResponseText(options: {
+  model: string;
+  key: string;
+  formatName: string;
+  schema: Record<string, unknown>;
+  systemPrompt: string;
+  userContent: string;
+  signal?: AbortSignal;
+  timeoutMessage: string;
+  cancelMessage: string;
+  networkMessage: (reason: string) => string;
+  httpMessage: (status: number) => string;
+  emptyMessage: string;
+}): Promise<string> {
+  if (!options.model.trim()) throw new Error('请先填写模型名称');
+  const controller = new AbortController(),
+    cancel = () => controller.abort();
+  options.signal?.addEventListener('abort', cancel, { once: true });
+  if (options.signal?.aborted) controller.abort();
+  const timeout = setTimeout(cancel, 60000);
+  try {
     let response: Response;
     try {
       response = await fetch('https://api.openai.com/v1/responses', {
         method: 'POST',
         signal: controller.signal,
         headers: {
-          Authorization: `Bearer ${key}`,
+          Authorization: `Bearer ${options.key}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model,
+          model: options.model,
           text: {
             format: {
               type: 'json_schema',
-              name: 'storyboard_draft',
+              name: options.formatName,
               strict: true,
-              schema: {
-                type: 'object',
-                additionalProperties: false,
-                required: ['shots'],
-                properties: {
-                  shots: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      additionalProperties: false,
-                      required: ['description', 'actionDialogue', 'durationMs'],
-                      properties: {
-                        description: {
-                          type: 'string',
-                        },
-                        actionDialogue: {
-                          type: 'string',
-                        },
-                        durationMs: {
-                          type: 'integer',
-                        },
-                      },
-                    },
-                  },
-                },
-              },
+              schema: options.schema,
             },
           },
           input: [
-            {
-              role: 'system',
-              content:
-                '你是视频分镜助手。根据用户灵感生成 5 到 10 个镜头。仅返回 JSON 对象，格式为 {"shots":[{"description":"画面描述","actionDialogue":"动作或对白","durationMs":3000}]}。每个镜头时长为毫秒。不要添加解释或 Markdown。',
-            },
-            {
-              role: 'user',
-              content: JSON.stringify(
-                ideas.map(({ text, tags, notes }) => ({
-                  text,
-                  tags,
-                  notes,
-                })),
-              ),
-            },
+            { role: 'system', content: options.systemPrompt },
+            { role: 'user', content: options.userContent },
           ],
         }),
       });
     } catch (error) {
+      if (controller.signal.aborted)
+        throw new Error(
+          options.signal?.aborted
+            ? options.cancelMessage
+            : options.timeoutMessage,
+        );
       throw new Error(
-        controller.signal.aborted
-          ? 'AI 请求超时，请检查网络后重试'
-          : `AI 网络请求失败：${error instanceof Error ? error.message : String(error)}`,
+        options.networkMessage(
+          error instanceof Error ? error.message : String(error),
+        ),
       );
-    } finally {
-      clearTimeout(timeout);
     }
-    if (!response.ok)
+    if (!response.ok) throw new Error(options.httpMessage(response.status));
+    const reader = response.body?.getReader();
+    let data: any;
+    if (reader) {
+      let size = 0,
+        body = '';
+      const decoder = new TextDecoder();
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        size += part.value.byteLength;
+        if (size > 1024 * 1024) {
+          await reader.cancel();
+          throw new Error('AI 响应超过 1 MB，请缩小输入范围');
+        }
+        body += decoder.decode(part.value, { stream: true });
+      }
+      body += decoder.decode();
+      data = JSON.parse(body);
+    } else {
+      data = await response.json();
+    }
+    const text = (data.output ?? [])
+      .flatMap((item: any) => item.content ?? [])
+      .filter((item: any) => item.type === 'output_text')
+      .map((item: any) => item.text ?? '')
+      .join('');
+    if (!text) throw new Error(options.emptyMessage);
+    return text;
+  } catch (error) {
+    if (controller.signal.aborted)
       throw new Error(
-        `AI 服务返回 HTTP ${response.status}；请检查密钥、模型与额度`,
+        options.signal?.aborted
+          ? options.cancelMessage
+          : options.timeoutMessage,
       );
-    const body = (await response.json()) as {
-      status?: string;
-      output?: Array<{
-        content?: Array<{
-          type?: string;
-          text?: string;
-        }>;
-      }>;
-    };
-    const text =
-      body.output
-        ?.flatMap((item) => item.content || [])
-        .filter((item) => item.type === 'output_text')
-        .map((item) => item.text || '')
-        .join('') || '';
-    if (!text) throw new Error('AI 未返回文字草案，请重试或更换模型');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    options.signal?.removeEventListener('abort', cancel);
+  }
+}
+
+export const openAIProvider: AIProvider = {
+  suggest: generateSuggestions,
+  async generateDraft(ideas, model, key) {
+    if (!ideas.length || ideas.length > 30)
+      throw new Error('请选择 1～30 张灵感卡片');
+    const text = await requestResponseText({
+      model,
+      key,
+      formatName: 'storyboard_draft',
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['shots'],
+        properties: {
+          shots: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['description', 'actionDialogue', 'durationMs'],
+              properties: {
+                description: {
+                  type: 'string',
+                },
+                actionDialogue: {
+                  type: 'string',
+                },
+                durationMs: {
+                  type: 'integer',
+                },
+              },
+            },
+          },
+        },
+      },
+      systemPrompt:
+        '你是视频分镜助手。根据用户灵感生成 5 到 10 个镜头。仅返回 JSON 对象，格式为 {"shots":[{"description":"画面描述","actionDialogue":"动作或对白","durationMs":3000}]}。每个镜头时长为毫秒。不要添加解释或 Markdown。',
+      userContent: JSON.stringify(
+        ideas.map(({ text, tags, notes }) => ({
+          text,
+          tags,
+          notes,
+        })),
+      ),
+      timeoutMessage: 'AI 请求超时，请检查网络后重试',
+      cancelMessage: 'AI 请求已取消',
+      networkMessage: (reason) => `AI 网络请求失败：${reason}`,
+      httpMessage: (status) =>
+        `AI 服务返回 HTTP ${status}；请检查密钥、模型与额度`,
+      emptyMessage: 'AI 未返回文字草案，请重试或更换模型',
+    });
     try {
       return draftSchema.parse(JSON.parse(text)).shots;
     } catch {
@@ -145,12 +198,6 @@ export async function generateSuggestions(
   key: string,
   signal?: AbortSignal,
 ): Promise<unknown> {
-  if (!model.trim()) throw new Error('请先填写模型名称');
-  const controller = new AbortController(),
-    cancel = () => controller.abort();
-  signal?.addEventListener('abort', cancel, { once: true });
-  if (signal?.aborted) controller.abort();
-  const timeout = setTimeout(cancel, 60000);
   const prompts = {
     outline:
       '根据所选灵感给出 2～3 条不同的故事路线，每条有标题、简述和 3～10 个镜头。不要修改输入，所有结果仅是待确认建议。',
@@ -162,69 +209,25 @@ export async function generateSuggestions(
   const schema: any = z.toJSONSchema(responseSchema(kind));
   delete schema.$schema;
   try {
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${key}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model,
-        text: {
-          format: {
-            type: 'json_schema',
-            name: `watercut_${kind}`,
-            strict: true,
-            schema,
-          },
-        },
-        input: [
-          { role: 'system', content: prompts[kind] },
-          { role: 'user', content: JSON.stringify(input) },
-        ],
-      }),
+    const text = await requestResponseText({
+      model,
+      key,
+      formatName: `watercut_${kind}`,
+      schema,
+      systemPrompt: prompts[kind],
+      userContent: JSON.stringify(input),
+      signal,
+      timeoutMessage: 'AI 请求超时，正式项目未修改',
+      cancelMessage: 'AI 请求已取消，正式项目未修改',
+      networkMessage: (reason) => `AI 网络请求失败：${reason}`,
+      httpMessage: (status) =>
+        `AI 服务返回 HTTP ${status}，请检查密钥、模型和额度`,
+      emptyMessage: 'AI 未返回建议文字，请更换模型或重试',
     });
-    if (!response.ok)
-      throw new Error(
-        `AI 服务返回 HTTP ${response.status}，请检查密钥、模型和额度`,
-      );
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error('AI 未返回响应正文');
-    let size = 0;
-    const decoder = new TextDecoder();
-    let body = '';
-    while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      size += part.value.byteLength;
-      if (size > 1024 * 1024) {
-        await reader.cancel();
-        throw new Error('AI 响应超过 1 MB，请缩小输入范围');
-      }
-      body += decoder.decode(part.value, { stream: true });
-    }
-    body += decoder.decode();
-    const data = JSON.parse(body),
-      text = (data.output ?? [])
-        .flatMap((item: any) => item.content ?? [])
-        .filter((item: any) => item.type === 'output_text')
-        .map((item: any) => item.text ?? '')
-        .join('');
-    if (!text) throw new Error('AI 未返回建议文字，请更换模型或重试');
     return responseSchema(kind).parse(JSON.parse(text));
   } catch (error) {
-    if (controller.signal.aborted)
-      throw new Error(
-        signal?.aborted
-          ? 'AI 请求已取消，正式项目未修改'
-          : 'AI 请求超时，正式项目未修改',
-      );
     if (error instanceof z.ZodError || error instanceof SyntaxError)
       throw new Error('AI 返回结构不符合要求，正式项目未修改');
     throw error;
-  } finally {
-    clearTimeout(timeout);
-    signal?.removeEventListener('abort', cancel);
   }
 }

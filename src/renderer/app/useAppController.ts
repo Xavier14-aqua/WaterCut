@@ -1,6 +1,6 @@
 import { SaveCoordinator } from './save/SaveCoordinator';
 import { createProjectEditors } from './editing/project-editors';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ImportProgress,
   LibraryPage,
@@ -85,27 +85,31 @@ export function useAppController() {
     const local = projectRef.current;
     if (local?.id === remote.id && remote.revision < local.revision) return;
     if (local?.id === remote.id) {
+      const localShots = new Map(local.shots.map((v) => [v.id, v])),
+        localIdeas = new Map(local.ideas.map((v) => [v.id, v])),
+        localShotAssets = new Map(local.shotAssets.map((v) => [v.shotId, v])),
+        localBlocks = new Map(local.scriptBlocks.map((v) => [v.id, v]));
       remote = {
         ...remote,
         shots: remote.shots.map((s) =>
           saveCoordinator.hasPending(remote.id, `shot:${s.id}`) ||
           saveCoordinator.hasPending(remote.id, `meta:${s.id}`)
-            ? (local.shots.find((v) => v.id === s.id) ?? s)
+            ? (localShots.get(s.id) ?? s)
             : s,
         ),
         ideas: remote.ideas.map((i) =>
           saveCoordinator.hasPending(remote.id, `idea:${i.id}`)
-            ? (local.ideas.find((v) => v.id === i.id) ?? i)
+            ? (localIdeas.get(i.id) ?? i)
             : i,
         ),
         shotAssets: remote.shotAssets.map((b) =>
           saveCoordinator.hasPending(remote.id, `trim:${b.shotId}`)
-            ? (local.shotAssets.find((v) => v.shotId === b.shotId) ?? b)
+            ? (localShotAssets.get(b.shotId) ?? b)
             : b,
         ),
         scriptBlocks: remote.scriptBlocks.map((b) =>
           saveCoordinator.hasPending(remote.id, `block:${b.id}`)
-            ? (local.scriptBlocks.find((v) => v.id === b.id) ?? b)
+            ? (localBlocks.get(b.id) ?? b)
             : b,
         ),
       };
@@ -401,21 +405,30 @@ export function useAppController() {
       old.includes(id) ? old.filter((v) => v !== id) : [...old, id],
     );
   }
-  const normalizedSearch = resourceSearch.normalize('NFKC').toLowerCase();
-  const filteredIdeas =
-      project?.ideas.filter((i) =>
-        `${i.text} ${i.tags}`
-          .normalize('NFKC')
-          .toLowerCase()
-          .includes(normalizedSearch),
-      ) ?? [],
-    filteredAssets =
-      project?.assets.filter((a) =>
-        `${a.name} ${a.tags}`
-          .normalize('NFKC')
-          .toLowerCase()
-          .includes(normalizedSearch),
-      ) ?? [];
+  const normalizedSearch = useMemo(
+    () => resourceSearch.normalize('NFKC').toLowerCase(),
+    [resourceSearch],
+  );
+  const filteredIdeas = useMemo(
+      () =>
+        project?.ideas.filter((i) =>
+          `${i.text} ${i.tags}`
+            .normalize('NFKC')
+            .toLowerCase()
+            .includes(normalizedSearch),
+        ) ?? [],
+      [project?.ideas, normalizedSearch],
+    ),
+    filteredAssets = useMemo(
+      () =>
+        project?.assets.filter((a) =>
+          `${a.name} ${a.tags}`
+            .normalize('NFKC')
+            .toLowerCase()
+            .includes(normalizedSearch),
+        ) ?? [],
+      [project?.assets, normalizedSearch],
+    );
   return {
     applyLibraryProject,
     applyProject,

@@ -49,6 +49,14 @@ export function createApplicationContext(data: DataClient) {
       });
   }
 
+  function clearScopeMedia(scopeId: string) {
+    const prefix = `${scopeId}:`,
+      thumbPrefix = `thumb:${scopeId}:`;
+    for (const key of mediaPaths.keys())
+      if (key.startsWith(prefix) || key.startsWith(thumbPrefix))
+        mediaPaths.delete(key);
+  }
+
   async function projectResult(
     directory: string,
     sender?: WebContents,
@@ -59,12 +67,11 @@ export function createApplicationContext(data: DataClient) {
       root,
     ]);
     knownProjects.add(path.resolve(directory).toLowerCase());
+    clearScopeMedia(envelope.project.id);
+    const assetsById = new Map(envelope.project.assets.map((a) => [a.id, a]));
     for (const file of envelope.files) {
       const fileRoot =
-        envelope.project.assets.find((a) => a.id === file.id)?.storageKind ===
-        'library'
-          ? root
-          : directory;
+        assetsById.get(file.id)?.storageKind === 'library' ? root : directory;
       registerFile(`${envelope.project.id}:${file.id}`, file.file, fileRoot);
       registerFile(
         `thumb:${envelope.project.id}:${file.id}`,
@@ -139,6 +146,7 @@ export function createApplicationContext(data: DataClient) {
   async function libraryResult(query: LibraryQuery = {}): Promise<LibraryPage> {
     const root = activeLibraryRoot(),
       page = await data.call('library', 'readLibrary', [root, query]);
+    clearScopeMedia(page.id);
     for (const asset of [...page.assets, ...page.referenceAssets])
       registerLibraryAsset(asset, root);
     return page;

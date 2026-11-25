@@ -37,6 +37,72 @@ export function localAssetPath(directory: string, relative: string): string {
   return file;
 }
 
+// Connection reuse for short, frequent project requests (autosave and the
+// re-read that follows). The data worker enables it per request and closes
+// every pooled connection when idle or before file-moving jobs, so project
+// folders are never held open in the background.
+const pooled = new Map<string, DatabaseSync>();
+let reuseConnections = false;
+
+export function setConnectionReuse(enabled: boolean) {
+  reuseConnections = enabled;
+}
+
+export function closePooledDatabases() {
+  for (const db of pooled.values()) {
+    try {
+      if (db.isTransaction) db.exec('ROLLBACK');
+      // Return to the default journal at rest: no -wal/-shm files are left
+      // beside the project, and read-only readers see a plain database file.
+      db.exec('PRAGMA journal_mode=DELETE');
+    } catch {
+      /* Closing below still checkpoints a WAL database safely. */
+    }
+    try {
+      db.close();
+    } catch {}
+  }
+  pooled.clear();
+}
+
+/** Runs `action` on a pooled connection when reuse is enabled, otherwise on a fresh one. */
+export function withProjectDatabase<T>(
+  directory: string,
+  action: (db: DatabaseSync) => T,
+): T {
+  if (!reuseConnections) {
+    const db = openDatabase(directory);
+    try {
+      return action(db);
+    } finally {
+      db.close();
+    }
+  }
+  const key = path.resolve(directory).toLowerCase();
+  let db = pooled.get(key);
+  if (!db?.isOpen) {
+    db = openDatabase(directory);
+    // WAL turns each autosave commit into one appended write. UNC network
+    // shares are skipped because WAL needs shared memory on the local host.
+    if (!path.resolve(directory).startsWith('\\\\'))
+      try {
+        db.exec('PRAGMA journal_mode=WAL');
+      } catch {
+        /* Keep the default journal when WAL is unavailable. */
+      }
+    pooled.set(key, db);
+  }
+  try {
+    return action(db);
+  } catch (error) {
+    if (db.isTransaction)
+      try {
+        db.exec('ROLLBACK');
+      } catch {}
+    throw error;
+  }
+}
+
 export function openDatabase(directory: string): DatabaseSync {
   if (typeof directory !== 'string' || !directory.endsWith('.watercut'))
     throw new Error('请选择 .watercut 项目文件夹');
