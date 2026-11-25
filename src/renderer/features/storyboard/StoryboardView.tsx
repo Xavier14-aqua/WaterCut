@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type {
   Project,
   ResourceDrag,
@@ -49,6 +49,23 @@ export function StoryboardView({
   onPDF?: () => void;
 }) {
   const [mode, setMode] = useState('board');
+  const bindingsByShot = useMemo(
+      () => new Map(project.shotAssets.map((b) => [b.shotId, b])),
+      [project.shotAssets],
+    ),
+    assetsById = useMemo(
+      () => new Map(project.assets.map((a) => [a.id, a])),
+      [project.assets],
+    ),
+    sourcesByShot = useMemo(() => {
+      const map = new Map<string, typeof project.shotSources>();
+      for (const s of project.shotSources) {
+        let list = map.get(s.shotId);
+        if (!list) map.set(s.shotId, (list = []));
+        list.push(s);
+      }
+      return map;
+    }, [project.shotSources]);
   const rows = checklist ? filterShotList(project, filter) : project.shots;
   const groups = checklist
     ? [
@@ -206,13 +223,9 @@ export function StoryboardView({
                     group,
               )
               .map((shot) => {
-                const binding = project.shotAssets.find(
-                    (b) => b.shotId === shot.id,
-                  ),
-                  asset = project.assets.find((a) => a.id === binding?.assetId),
-                  sources = project.shotSources.filter(
-                    (s) => s.shotId === shot.id,
-                  ),
+                const binding = bindingsByShot.get(shot.id),
+                  asset = binding ? assetsById.get(binding.assetId) : undefined,
+                  sources = sourcesByShot.get(shot.id) ?? [],
                   duration = effectiveDurationMs(shot, asset, binding);
                 return (
                   <article

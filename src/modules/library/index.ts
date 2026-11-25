@@ -1,5 +1,10 @@
 // Public module API. Implementations keep one owner for each operation.
-export { openLibrary, libraryId } from './database';
+export {
+  closePooledLibraries,
+  libraryId,
+  openLibrary,
+  setLibraryReuse,
+} from './database';
 export { safeLibraryPath } from './storage-paths';
 export { getLibraryAsset, resolveLibraryAsset } from './queries/assets';
 export { getLibraryIdea, relatedIdeas, ideaEchoes } from './queries/ideas';

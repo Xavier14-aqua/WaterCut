@@ -12,7 +12,52 @@ import * as boxes from '../organization';
 
 export type Row = Record<string, any>;
 
+const pooledLibraries = new Map<
+  string,
+  { db: DatabaseSync; close: () => void }
+>();
+let reuseLibraries = false;
+
+export function setLibraryReuse(enabled: boolean) {
+  reuseLibraries = enabled;
+}
+
+export function closePooledLibraries() {
+  for (const entry of pooledLibraries.values()) {
+    try {
+      if (entry.db.isTransaction) entry.db.exec('ROLLBACK');
+      entry.db.exec('PRAGMA journal_mode=DELETE');
+    } catch {}
+    try {
+      entry.close();
+    } catch {}
+  }
+  pooledLibraries.clear();
+}
+
 export function openLibrary(root: string, create = true): DatabaseSync {
+  const file = path.join(root, 'library.sqlite');
+  if (reuseLibraries) {
+    const key = path.resolve(root).toLowerCase(),
+      cached = pooledLibraries.get(key);
+    if (cached && cached.db.isOpen) return cached.db;
+    if (!existsSync(file) && !create)
+      throw new Error('全局库不可用，请在设置中重新选择');
+    const db = openFreshLibrary(root, create),
+      realClose = db.close.bind(db);
+    if (!path.resolve(root).startsWith('\\\\'))
+      try {
+        db.exec('PRAGMA journal_mode=WAL');
+      } catch {}
+    // Callers keep their try/finally db.close(); the pool releases on idle.
+    db.close = () => {};
+    pooledLibraries.set(key, { db, close: realClose });
+    return db;
+  }
+  return openFreshLibrary(root, create);
+}
+
+function openFreshLibrary(root: string, create = true): DatabaseSync {
   const file = path.join(root, 'library.sqlite');
   if (!existsSync(file) && !create)
     throw new Error('全局库不可用，请在设置中重新选择');

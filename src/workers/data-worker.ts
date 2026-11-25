@@ -57,8 +57,15 @@ parentPort!.on('message', (message: DataRequest | DataCancellation) => {
   const runRequest = async () => {
     if (job) activeJobs++;
     try {
-      if (!keepsPool(module, method, job)) project.closePooledDatabases();
-      project.setConnectionReuse(pooledRequest(module, method, job));
+      if (!keepsPool(module, method, job)) {
+        project.closePooledDatabases();
+        library.closePooledLibraries();
+      }
+      const pool = pooledRequest(module, method, job);
+      project.setConnectionReuse(pool);
+      library.setLibraryReuse(
+        pool || (!job && activeJobs === 0 && module === 'library'),
+      );
       const allowed =
         Object.hasOwn(workerMethods, module) &&
         (workerMethods[module] as readonly string[] | undefined)?.includes(
@@ -94,9 +101,12 @@ parentPort!.on('message', (message: DataRequest | DataCancellation) => {
     } finally {
       if (job) activeJobs--;
       controllers.delete(id);
-      // Release project files shortly after the last request settles.
+      // Release project and library files shortly after the last request settles.
       if (--pending === 0)
-        idleClose = setTimeout(() => project.closePooledDatabases(), 3000);
+        idleClose = setTimeout(() => {
+          project.closePooledDatabases();
+          library.closePooledLibraries();
+        }, 3000);
     }
   };
   if (job) jobQueue = jobQueue.catch(() => undefined).then(runRequest);

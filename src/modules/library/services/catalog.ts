@@ -43,13 +43,40 @@ export function syncProjectCatalog(root: string, project: Project): void {
       const put = db.prepare(
         'INSERT OR IGNORE INTO usage_index(project_id,entity_kind,global_id,shot_id,role,shot_number,in_ms,out_ms,source_select_id,indexed_version) VALUES (?,?,?,?,?,?,?,?,?,1)',
       );
+      const shotNumber = new Map(
+          project.shots.map((s) => [s.id, s.position + 1]),
+        ),
+        mainByAsset = new Map<string, typeof project.shotAssets>(),
+        mainPairs = new Set<string>(),
+        candidatesByAsset = new Map<string, typeof project.shotCandidates>(),
+        audioByAsset = new Map<string, typeof project.shotAudio>(),
+        bgmByAsset = new Map<string, typeof project.audioClips>();
+      for (const b of project.shotAssets) {
+        let list = mainByAsset.get(b.assetId);
+        if (!list) mainByAsset.set(b.assetId, (list = []));
+        list.push(b);
+        mainPairs.add(`${b.shotId}:${b.assetId}`);
+      }
+      for (const b of project.shotCandidates) {
+        if (mainPairs.has(`${b.shotId}:${b.assetId}`)) continue;
+        let list = candidatesByAsset.get(b.assetId);
+        if (!list) candidatesByAsset.set(b.assetId, (list = []));
+        list.push(b);
+      }
+      for (const b of project.shotAudio) {
+        let list = audioByAsset.get(b.assetId);
+        if (!list) audioByAsset.set(b.assetId, (list = []));
+        list.push(b);
+      }
+      for (const b of project.audioClips) {
+        let list = bgmByAsset.get(b.assetId);
+        if (!list) bgmByAsset.set(b.assetId, (list = []));
+        list.push(b);
+      }
       for (const a of project.assets.filter(
         (a) => a.sourceLibraryId === lib && a.sourceAssetId,
       )) {
-        const number = (id: string) => {
-          const s = project.shots.find((s) => s.id === id);
-          return s ? s.position + 1 : null;
-        };
+        const number = (id: string) => shotNumber.get(id) ?? null;
         put.run(
           project.id,
           'asset',
@@ -61,7 +88,7 @@ export function syncProjectCatalog(root: string, project: Project): void {
           a.durationMs,
           null,
         );
-        for (const b of project.shotAssets.filter((b) => b.assetId === a.id))
+        for (const b of mainByAsset.get(a.id) ?? [])
           put.run(
             project.id,
             'asset',
@@ -73,13 +100,7 @@ export function syncProjectCatalog(root: string, project: Project): void {
             b.outMs ?? a.durationMs,
             b.sourceSelectId ?? null,
           );
-        for (const b of project.shotCandidates.filter(
-          (b) =>
-            b.assetId === a.id &&
-            !project.shotAssets.some(
-              (m) => m.shotId === b.shotId && m.assetId === a.id,
-            ),
-        ))
+        for (const b of candidatesByAsset.get(a.id) ?? [])
           put.run(
             project.id,
             'asset',
@@ -91,7 +112,7 @@ export function syncProjectCatalog(root: string, project: Project): void {
             a.durationMs,
             null,
           );
-        for (const b of project.shotAudio.filter((b) => b.assetId === a.id))
+        for (const b of audioByAsset.get(a.id) ?? [])
           put.run(
             project.id,
             'asset',
@@ -103,7 +124,7 @@ export function syncProjectCatalog(root: string, project: Project): void {
             a.durationMs,
             null,
           );
-        for (const b of project.audioClips.filter((b) => b.assetId === a.id))
+        for (const b of bgmByAsset.get(a.id) ?? [])
           put.run(
             project.id,
             'asset',
@@ -152,6 +173,38 @@ export function listUsage(
         .parse(range)
     : undefined;
   const db = openLibrary(root, false);
+  const projectRevision = new Map<string, number | null>(),
+    projectAvailable = new Map<string, boolean>();
+  const readRevision = (projectPath: string) => {
+    if (projectRevision.has(projectPath))
+      return projectRevision.get(projectPath);
+    let other: DatabaseSync | undefined;
+    try {
+      other = new DatabaseSync(path.join(projectPath, 'project.sqlite'), {
+        readOnly: true,
+        allowExtension: false,
+      });
+      other.exec('PRAGMA query_only=ON;PRAGMA trusted_schema=OFF;');
+      const rev =
+        (other.prepare('SELECT revision FROM project').get() as any)
+          ?.revision ?? null;
+      projectRevision.set(projectPath, rev);
+      return rev;
+    } catch {
+      projectRevision.set(projectPath, null);
+      return null;
+    } finally {
+      other?.close();
+    }
+  };
+  const isAvailable = (projectPath: string) => {
+    let ok = projectAvailable.get(projectPath);
+    if (ok === undefined) {
+      ok = existsSync(path.join(projectPath, 'project.sqlite'));
+      projectAvailable.set(projectPath, ok);
+    }
+    return ok;
+  };
   try {
     return (
       db
@@ -177,28 +230,12 @@ export function listUsage(
         outMs: r.out_ms,
         sourceSelectId: r.source_select_id,
         indexedRevision: r.indexed_revision,
-        stale: (() => {
-          if (r.indexed_version !== 1) return true;
-          let other: DatabaseSync | undefined;
-          try {
-            other = new DatabaseSync(path.join(r.path, 'project.sqlite'), {
-              readOnly: true,
-              allowExtension: false,
-            });
-            other.exec('PRAGMA query_only=ON;PRAGMA trusted_schema=OFF;');
-            return (
-              (other.prepare('SELECT revision FROM project').get() as any)
-                ?.revision !== r.indexed_revision
-            );
-          } catch {
-            return true;
-          } finally {
-            other?.close();
-          }
-        })(),
+        stale:
+          r.indexed_version !== 1 ||
+          readRevision(r.path) !== r.indexed_revision,
         role: r.role,
         lastSeen: r.last_seen,
-        available: existsSync(path.join(r.path, 'project.sqlite')),
+        available: isAvailable(r.path),
       }));
   } finally {
     db.close();

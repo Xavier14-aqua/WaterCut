@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
   Background,
@@ -123,6 +123,10 @@ export function IdeaBoard({
     [setEdges],
   );
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const ideasById = useMemo(
+    () => new Map(project.ideas.map((idea) => [idea.id, idea])),
+    [project.ideas],
+  );
   const selectionRef = useRef(selectedIds);
   const selectionCallback = useRef(onSelection);
   const ideaIds = useRef(new Set(project.ideas.map((idea) => idea.id)));
@@ -337,17 +341,17 @@ export function IdeaBoard({
               key={edge.id}
             >
               <span
-                title={`${project.ideas.find((idea) => idea.id === edge.source)?.text || '已删除卡片'} → ${project.ideas.find((idea) => idea.id === edge.target)?.text || '已删除卡片'}`}
+                title={`${ideasById.get(edge.source)?.text || '已删除卡片'} → ${ideasById.get(edge.target)?.text || '已删除卡片'}`}
               >
-                {(
-                  project.ideas.find((idea) => idea.id === edge.source)?.text ||
-                  '已删除卡片'
-                ).slice(0, 18)}
+                {(ideasById.get(edge.source)?.text || '已删除卡片').slice(
+                  0,
+                  18,
+                )}
                 （{edge.sourceHandle}）→{' '}
-                {(
-                  project.ideas.find((idea) => idea.id === edge.target)?.text ||
-                  '已删除卡片'
-                ).slice(0, 18)}
+                {(ideasById.get(edge.target)?.text || '已删除卡片').slice(
+                  0,
+                  18,
+                )}
                 （{edge.targetHandle}）
               </span>
               <input

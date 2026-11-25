@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Project, ScriptBlock, Shot } from '../../../shared/models';
 import {
   scriptSections,
@@ -42,7 +42,14 @@ export function ScriptView({
 }) {
   const [mode, setMode] = useState<'document' | 'columns'>('document'),
     [dragging, setDragging] = useState<string | null>(null),
-    sections = scriptSections(project.scriptBlocks);
+    sections = useMemo(
+      () => scriptSections(project.scriptBlocks),
+      [project.scriptBlocks],
+    ),
+    shotsById = useMemo(
+      () => new Map(project.shots.map((s) => [s.id, s])),
+      [project.shots],
+    );
   function drag(event: React.DragEvent, kind: 'block' | 'section', id: string) {
     if (busy) {
       event.preventDefault();
@@ -276,7 +283,9 @@ export function ScriptView({
             </header>
             <div className="script-section-body">
               {section.blocks.map((block, index) => {
-                const shot = project.shots.find((s) => s.id === block.shotId),
+                const shot = block.shotId
+                    ? shotsById.get(block.shotId)
+                    : undefined,
                   next = section.blocks[index + 1];
                 return (
                   <article
