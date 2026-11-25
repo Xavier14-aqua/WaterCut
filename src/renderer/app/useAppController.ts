@@ -1,6 +1,6 @@
 import { SaveCoordinator } from './save/SaveCoordinator';
 import { createProjectEditors } from './editing/project-editors';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ImportProgress,
   LibraryPage,
@@ -247,8 +247,29 @@ export function useAppController() {
     }
   }
 
-  const { patchShot, patchMeta, patchIdea, patchTrim, patchBlock } =
-    createProjectEditors({ projectRef, busyRef, optimistic, schedule });
+  const { patchShot, patchMeta, patchIdea, patchTrim, patchBlock } = useMemo(
+    () => createProjectEditors({ projectRef, busyRef, optimistic, schedule }),
+    [],
+  );
+  const select = useCallback(
+    (
+      scope: 'library' | 'project',
+      kind: 'idea' | 'asset' | 'shot',
+      id: string,
+    ) => {
+      setSelection({
+        scope,
+        kind,
+        id,
+      });
+    },
+    [],
+  );
+  const toggleGlobal = useCallback((id: string) => {
+    setGlobalSelection((old) =>
+      old.includes(id) ? old.filter((v) => v !== id) : [...old, id],
+    );
+  }, []);
   function duration(scope: 'library' | 'project', id: string, ms: number) {
     const known =
       scope === 'project'
@@ -284,17 +305,6 @@ export function useAppController() {
           setMessage(friendly(e));
         });
     }
-  }
-  function select(
-    scope: 'library' | 'project',
-    kind: 'idea' | 'asset' | 'shot',
-    id: string,
-  ) {
-    setSelection({
-      scope,
-      kind,
-      id,
-    });
   }
   function browseDuration(
     scope: 'library' | 'project',
@@ -399,11 +409,6 @@ export function useAppController() {
     const suggestion = suggestedIdeaOrder(p, selectedIdeas);
     setOrder(suggestion.ids);
     setOrderWarning(suggestion.ambiguous);
-  }
-  function toggleGlobal(id: string) {
-    setGlobalSelection((old) =>
-      old.includes(id) ? old.filter((v) => v !== id) : [...old, id],
-    );
   }
   const normalizedSearch = useMemo(
     () => resourceSearch.normalize('NFKC').toLowerCase(),

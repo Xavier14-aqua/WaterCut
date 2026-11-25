@@ -8,13 +8,90 @@ import * as boxes from '../../organization';
 
 import { defaultTimelineSettings } from '../../../shared/creative';
 
-import type { AudioClip } from '../../../shared/models';
-
-import type { Shot, Asset, Idea, Project } from '../../../shared/models';
+import type {
+  Asset,
+  AudioClip,
+  BoardEdge,
+  Idea,
+  IdeaMedia,
+  Project,
+  Shot,
+  ShotSource,
+  TimelineSettings,
+} from '../../../shared/models';
 
 import { databaseFile, localAssetPath, withProjectDatabase } from '../database';
 
 import { CURRENT_VERSION } from '../migrations/schema';
+
+interface VersionRow {
+  user_version: number;
+}
+interface ShotRow {
+  id: string;
+  position: number;
+  description: string;
+  action_dialogue: string;
+  duration_ms: number;
+  scene: string;
+  time_of_day: string;
+  shot_size: string;
+  movement: string;
+  status: Shot['status'];
+  needs_review: number;
+  review_note: string;
+  props?: string;
+  production_state?: Shot['productionState'];
+}
+interface IdeaRow {
+  box_id: string | null;
+  id: string;
+  text: string;
+  tags: string;
+  notes: string;
+  kind: Idea['kind'];
+  payload_json: string;
+  occurred_at: string | null;
+  recorded_at: string;
+  source_asset_id: string | null;
+  x: number;
+  y: number;
+  source_library_id: string | null;
+  source_idea_id: string | null;
+  source_version: number | null;
+}
+interface EdgeRow {
+  id: string;
+  source: string;
+  target: string;
+  source_handle: BoardEdge['sourceHandle'];
+  target_handle: BoardEdge['targetHandle'];
+  label: string;
+  relation_kind: BoardEdge['kind'];
+}
+interface AssetRow {
+  id: string;
+  name: string;
+  kind: Asset['kind'];
+  size: number;
+  tags: string;
+  relative_path: string;
+  storage_kind: Asset['storageKind'];
+  source_library_id: string | null;
+  source_asset_id: string | null;
+  sha256: string | null;
+  duration_ms: number | null;
+  starred: number;
+  imported_at: string;
+}
+interface ScriptBlockRow {
+  id: string;
+  position: number;
+  kind: 'body' | 'heading' | 'note';
+  draft_text: string | null;
+  shot_id: string | null;
+  action_dialogue: string;
+}
 
 export function readProject(directory: string, readOnly = false): Project {
   if (!readOnly)
@@ -58,12 +135,14 @@ function readFrom(
   readOnly: boolean,
 ): Project {
   const exists = fileLookup();
-  const formatVersion = (db.prepare('PRAGMA user_version').get() as any)
-    .user_version;
+  const formatVersion = (
+    db.prepare('PRAGMA user_version').get() as unknown as VersionRow
+  ).user_version;
   if (readOnly) {
     db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF;');
-    const version = (db.prepare('PRAGMA user_version').get() as any)
-      .user_version;
+    const version = (
+      db.prepare('PRAGMA user_version').get() as unknown as VersionRow
+    ).user_version;
     if (![9, 10, CURRENT_VERSION].includes(version))
       throw new Error('项目包数据库格式不受支持');
   }
@@ -85,8 +164,10 @@ function readFrom(
     assetMetadata = db.prepare(
       'SELECT payload_json FROM asset_metadata WHERE asset_id=?',
     );
-  const shots = (
-    db.prepare('SELECT * FROM shots ORDER BY position,id').all() as any[]
+  const shots: Shot[] = (
+    db
+      .prepare('SELECT * FROM shots ORDER BY position,id')
+      .all() as unknown as ShotRow[]
   ).map((s) => ({
     id: s.id,
     position: s.position,
@@ -102,13 +183,13 @@ function readFrom(
     reviewNote: s.review_note,
     props: s.props ?? '',
     productionState: s.production_state ?? 'planned',
-  })) as Shot[];
-  const ideas = (
+  }));
+  const ideas: Idea[] = (
     db
       .prepare(
         `SELECT i.*,${formatVersion >= 10 ? '(SELECT box_id FROM idea_box_items WHERE idea_id=i.id)' : 'NULL'} AS box_id FROM ideas i ORDER BY i.rowid`,
       )
-      .all() as any[]
+      .all() as unknown as IdeaRow[]
   ).map((i) => ({
     boxId: i.box_id,
     id: i.id,
@@ -125,14 +206,14 @@ function readFrom(
     sourceLibraryId: i.source_library_id,
     sourceIdeaId: i.source_idea_id,
     sourceVersion: i.source_version,
-    media: ideaMedia.all(i.id),
-  })) as Idea[];
-  const boardEdges = (
+    media: ideaMedia.all(i.id) as unknown as IdeaMedia[],
+  }));
+  const boardEdges: BoardEdge[] = (
     db
       .prepare(
         'SELECT id,source,target,source_handle,target_handle,label,relation_kind FROM board_edges ORDER BY rowid',
       )
-      .all() as any[]
+      .all() as unknown as EdgeRow[]
   ).map((e) => ({
     id: e.id,
     source: e.source,
@@ -142,8 +223,10 @@ function readFrom(
     label: e.label,
     kind: e.relation_kind,
   }));
-  const assets = (
-    db.prepare('SELECT * FROM assets ORDER BY rowid').all() as any[]
+  const assets: Asset[] = (
+    db
+      .prepare('SELECT * FROM assets ORDER BY rowid')
+      .all() as unknown as AssetRow[]
   ).map((a) => ({
     id: a.id,
     name: a.name,
@@ -159,14 +242,14 @@ function readFrom(
     starred: !!a.starred,
     importedAt: a.imported_at,
     metadata: (() => {
-      const m = assetMetadata.get(a.id) as any;
+      const m = assetMetadata.get(a.id) as { payload_json: string } | undefined;
       return m ? JSON.parse(m.payload_json) : null;
     })(),
     missing:
       a.storage_kind === 'library' ||
       !exists(localAssetPath(directory, a.relative_path)),
     thumbnail: exists(path.join(directory, 'thumbnails', `${a.id}.png`)),
-  })) as Asset[];
+  }));
   const shotAssets = (
     db.prepare('SELECT * FROM shot_assets').all() as Array<{
       source_select_id?: string | null;
@@ -213,7 +296,7 @@ function readFrom(
       .prepare(
         'SELECT b.*,s.action_dialogue FROM script_blocks b LEFT JOIN shots s ON s.id=b.shot_id ORDER BY b.position,b.id',
       )
-      .all() as any[]
+      .all() as unknown as ScriptBlockRow[]
   ).map((b) => ({
     id: b.id,
     position: b.position,
@@ -225,7 +308,7 @@ function readFrom(
     .prepare(
       'SELECT id,shot_id AS shotId,idea_id AS ideaId,excerpt FROM shot_sources ORDER BY rowid',
     )
-    .all() as any;
+    .all() as unknown as ShotSource[];
   return {
     audioClips:
       formatVersion >= 11
@@ -241,7 +324,7 @@ function readFrom(
             .prepare(
               'SELECT width,height,fps_num AS fpsNum,fps_den AS fpsDen,video_gain AS videoGain,bgm_gain AS bgmGain FROM timeline_settings WHERE id=1',
             )
-            .get() as any)
+            .get() as unknown as TimelineSettings)
         : { ...defaultTimelineSettings },
     ideaBoxes: formatVersion >= 10 ? boxes.readIdeaBoxes(db) : [],
     id: row.id,

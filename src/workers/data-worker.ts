@@ -24,18 +24,23 @@ const modules: Record<DataModule, Record<string, unknown>> = {
   handoff,
 };
 const controllers = new Map<string, AbortController>();
-let queue: Promise<unknown> = Promise.resolve();
+// Fast requests (autosaves, reads) and long streaming file jobs run on
+// separate chains so multi-GB file copies/hashes do not stall autosaves
+// between I/O chunks.
+let fastQueue: Promise<unknown> = Promise.resolve();
+let jobQueue: Promise<unknown> = Promise.resolve();
+let activeJobs = 0;
 // Pooled project connections serve only short project edits and the envelope
-// re-read that follows them. Library, media and AI reads may run alongside the
-// pool on fresh connections; jobs and the other modules may copy, move or
-// replace project folders, so the pool is closed before they start.
+// re-read that follows them when no file job is concurrently active.
 const pooledRequest = (module: DataModule, method: string, job?: boolean) =>
   !job &&
+  activeJobs === 0 &&
   (module === 'project' ||
     (module === 'workspace' && method === 'projectEnvelope'));
 const keepsPool = (module: DataModule, method: string, job?: boolean) =>
   pooledRequest(module, method, job) ||
   (!job &&
+    activeJobs === 0 &&
     (module === 'library' || module === 'media' || module === 'proposals'));
 let idleClose: ReturnType<typeof setTimeout> | undefined;
 let pending = 0;
@@ -49,49 +54,51 @@ parentPort!.on('message', (message: DataRequest | DataCancellation) => {
   if (controller) controllers.set(id, controller);
   pending++;
   clearTimeout(idleClose);
-  queue = queue
-    .catch(() => undefined)
-    .then(async () => {
-      try {
-        if (!keepsPool(module, method, job)) project.closePooledDatabases();
-        project.setConnectionReuse(pooledRequest(module, method, job));
-        const allowed =
-          Object.hasOwn(workerMethods, module) &&
-          (workerMethods[module] as readonly string[] | undefined)?.includes(
-            method,
-          );
-        const fn = allowed ? modules[module]?.[method] : undefined;
-        if (typeof fn !== 'function') throw new Error('未知数据操作');
-        const values = [...args];
-        if (job) {
-          values.push({
-            signal: controller!.signal,
-            onProgress: (copied: number, total: number) =>
-              parentPort!.postMessage({
-                id,
-                progress: {
-                  copied,
-                  total,
-                  jobId: id,
-                },
-              }),
-          });
-        }
-        const result = await fn(...values);
-        parentPort!.postMessage({
-          id,
-          result,
+  const runRequest = async () => {
+    if (job) activeJobs++;
+    try {
+      if (!keepsPool(module, method, job)) project.closePooledDatabases();
+      project.setConnectionReuse(pooledRequest(module, method, job));
+      const allowed =
+        Object.hasOwn(workerMethods, module) &&
+        (workerMethods[module] as readonly string[] | undefined)?.includes(
+          method,
+        );
+      const fn = allowed ? modules[module]?.[method] : undefined;
+      if (typeof fn !== 'function') throw new Error('未知数据操作');
+      const values = [...args];
+      if (job) {
+        values.push({
+          signal: controller!.signal,
+          onProgress: (copied: number, total: number) =>
+            parentPort!.postMessage({
+              id,
+              progress: {
+                copied,
+                total,
+                jobId: id,
+              },
+            }),
         });
-      } catch (error) {
-        parentPort!.postMessage({
-          id,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      } finally {
-        controllers.delete(id);
-        // Release project files shortly after the last request settles.
-        if (--pending === 0)
-          idleClose = setTimeout(() => project.closePooledDatabases(), 3000);
       }
-    });
+      const result = await fn(...values);
+      parentPort!.postMessage({
+        id,
+        result,
+      });
+    } catch (error) {
+      parentPort!.postMessage({
+        id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      if (job) activeJobs--;
+      controllers.delete(id);
+      // Release project files shortly after the last request settles.
+      if (--pending === 0)
+        idleClose = setTimeout(() => project.closePooledDatabases(), 3000);
+    }
+  };
+  if (job) jobQueue = jobQueue.catch(() => undefined).then(runRequest);
+  else fastQueue = fastQueue.catch(() => undefined).then(runRequest);
 });
