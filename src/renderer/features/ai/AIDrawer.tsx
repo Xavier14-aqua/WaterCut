@@ -18,6 +18,7 @@ export function AIDrawer({
 }) {
   const [open, setOpen] = useState(false),
     [model, setModel] = useState(''),
+    [baseUrl, setBaseUrl] = useState(''),
     [key, setKey] = useState(''),
     [hasKey, setHasKey] = useState(false),
     [saving, setSaving] = useState(false),
@@ -29,6 +30,7 @@ export function AIDrawer({
       .then((s) => {
         if (live) {
           setModel(s.model);
+          setBaseUrl(s.baseUrl ?? '');
           setHasKey(s.hasKey);
         }
       })
@@ -77,6 +79,15 @@ export function AIDrawer({
               />
             </label>
             <label>
+              接口地址（可选 Base URL）
+              <input
+                aria-label="AI 接口地址"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                placeholder="留空默认 OpenAI；可填兼容接口地址"
+              />
+            </label>
+            <label>
               API Key
               <input
                 aria-label="AI API Key"
@@ -92,8 +103,13 @@ export function AIDrawer({
               onClick={async () => {
                 setSaving(true);
                 try {
-                  const s = await window.watercut.saveAISettings(model, key);
+                  const s = await window.watercut.saveAISettings(
+                    model,
+                    key,
+                    baseUrl,
+                  );
                   setHasKey(s.hasKey);
+                  setBaseUrl(s.baseUrl ?? '');
                   setKey('');
                   onNotice('AI 设置已安全保存在本机');
                 } catch (e) {

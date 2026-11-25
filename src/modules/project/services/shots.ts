@@ -104,9 +104,15 @@ export function removeCandidate(
 export function linkAudio(
   directory: string,
   shotId: string,
-  assetId: string,
+  assetId: string | null,
 ): Project {
   return mutateProject(directory, (db) => {
+    if (!db.prepare('SELECT 1 FROM shots WHERE id = ?').get(shotId))
+      throw new Error('镜头或音频素材不存在');
+    if (!assetId) {
+      db.prepare('DELETE FROM shot_audio WHERE shot_id = ?').run(shotId);
+      return;
+    }
     const row = db
       .prepare('SELECT kind FROM assets WHERE id = ?')
       .get(assetId) as
@@ -114,11 +120,7 @@ export function linkAudio(
           kind: string;
         }
       | undefined;
-    if (
-      !db.prepare('SELECT 1 FROM shots WHERE id = ?').get(shotId) ||
-      row?.kind !== 'audio'
-    )
-      throw new Error('镜头或音频素材不存在');
+    if (row?.kind !== 'audio') throw new Error('镜头或音频素材不存在');
     db.prepare(
       'INSERT INTO shot_audio (shot_id, asset_id) VALUES (?, ?) ON CONFLICT(shot_id) DO UPDATE SET asset_id = excluded.asset_id',
     ).run(shotId, assetId);

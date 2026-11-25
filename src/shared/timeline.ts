@@ -26,6 +26,15 @@ export type TimelineSegment = {
   fadeInUs?: number;
   fadeOutUs?: number;
 };
+export type TimelineSubtitle = {
+  id: string;
+  shotId: string;
+  text: string;
+  startFrame: number;
+  endFrame: number;
+  startUs: number;
+  durationUs: number;
+};
 export type TimelineDocument = {
   format: 'WaterCutTimeline';
   version: 1;
@@ -36,6 +45,7 @@ export type TimelineDocument = {
   media: TimelineMedia[];
   video: TimelineSegment[];
   audio: TimelineSegment[];
+  subtitles?: TimelineSubtitle[];
 };
 export function msToFrame(ms: number, fps: { fpsNum: number; fpsDen: number }) {
   return Math.round((ms * fps.fpsNum) / (1000 * fps.fpsDen));
@@ -49,13 +59,18 @@ export function frameToUs(
 export function buildTimelineDocument(
   project: Project,
   placeholders = true,
+  extra: {
+    includeSubtitles?: boolean;
+    includeReferenceAudio?: boolean;
+  } = {},
 ): TimelineDocument {
   const settings = timelineSettingsSchema.parse(project.timelineSettings),
     clips = buildPreviewSequence(project);
   if (!clips.length) throw new Error('请先添加镜头，再导出时间线');
   const media = new Map<string, TimelineMedia>(),
     video: TimelineSegment[] = [],
-    audio: TimelineSegment[] = [];
+    audio: TimelineSegment[] = [],
+    subtitles: TimelineSubtitle[] = [];
   function addAsset(id: string) {
     const asset = project.assets.find((a) => a.id === id);
     if (!asset) throw new Error('时间线引用的素材不存在');
@@ -153,10 +168,58 @@ export function buildTimelineDocument(
       label: clip.shot.description,
       track: 0,
     });
+    if (extra.includeSubtitles && clip.shot.actionDialogue.trim()) {
+      subtitles.push({
+        id: `sub-${clip.shot.id}`,
+        shotId: clip.shot.id,
+        text: clip.shot.actionDialogue.trim(),
+        startFrame,
+        endFrame,
+        startUs: frameToUs(startFrame, settings),
+        durationUs,
+      });
+    }
   }
   const durationFrames = video.at(-1)!.endFrame,
     durationUs = frameToUs(durationFrames, settings),
     trackEnds: number[] = [];
+  if (extra.includeReferenceAudio) {
+    for (const clip of clips) {
+      const refAudio = project.shotAudio.find((a) => a.shotId === clip.shot.id);
+      if (!refAudio) continue;
+      const asset = project.assets.find((a) => a.id === refAudio.assetId);
+      if (!asset || asset.missing) continue;
+      const item = addAsset(asset.id);
+      if (item.kind !== 'audio') continue;
+      const startFrame = msToFrame(clip.startMs, settings),
+        availMs = item.durationMs
+          ? Math.min(clip.durationMs, item.durationMs)
+          : clip.durationMs,
+        endFrame = Math.min(
+          durationFrames,
+          msToFrame(clip.startMs + availMs, settings),
+        );
+      if (endFrame <= startFrame) continue;
+      let track = trackEnds.findIndex((end) => end <= startFrame);
+      if (track < 0) track = trackEnds.length;
+      if (track >= 16) continue;
+      trackEnds[track] = endFrame;
+      const length =
+        frameToUs(endFrame, settings) - frameToUs(startFrame, settings);
+      audio.push({
+        id: `ref-audio-${clip.shot.id}`,
+        mediaId: item.id,
+        startFrame,
+        endFrame,
+        startUs: frameToUs(startFrame, settings),
+        durationUs: length,
+        sourceInUs: 0,
+        volume: settings.videoGain,
+        label: item.name,
+        track,
+      });
+    }
+  }
   for (const clip of [...project.audioClips].sort(
     (a, b) => a.timelineStartMs - b.timelineStartMs || a.id.localeCompare(b.id),
   )) {
@@ -217,5 +280,6 @@ export function buildTimelineDocument(
     media: [...media.values()],
     video,
     audio,
+    ...(subtitles.length ? { subtitles } : {}),
   };
 }

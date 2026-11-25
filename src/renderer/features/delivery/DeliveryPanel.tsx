@@ -31,9 +31,14 @@ export function DeliveryPanel({
     [lastPackage, setLastPackage] = useState<PackageResult | null>(null),
     [pdf, setPDF] = useState(''),
     [placeholders, setPlaceholders] = useState(true),
+    [includeSubtitles, setIncludeSubtitles] = useState(true),
+    [includeReferenceAudio, setIncludeReferenceAudio] = useState(true),
     [handoff, setHandoff] = useState(''),
     [rate, setRate] = useState(
       project.timelineSettings.fpsNum / project.timelineSettings.fpsDen,
+    ),
+    [aspect, setAspect] = useState(
+      `${project.timelineSettings.width}x${project.timelineSettings.height}`,
     );
   function load() {
     void window.watercut
@@ -227,6 +232,15 @@ export function DeliveryPanel({
                   : '已导出不完整项目包'}
               </strong>
               <p className="path">{lastPackage.file}</p>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() =>
+                  void window.watercut.showInFolder(lastPackage.file)
+                }
+              >
+                在文件夹中显示
+              </button>
               {!lastPackage.complete && (
                 <p>
                   {lastPackage.missing
@@ -283,7 +297,18 @@ export function DeliveryPanel({
           >
             导出 PDF
           </button>
-          {pdf && <p className="path delivery-success">PDF 已导出：{pdf}</p>}
+          {pdf && (
+            <div className="delivery-success" role="status">
+              <p className="path">PDF 已导出：{pdf}</p>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => void window.watercut.showInFolder(pdf)}
+              >
+                在文件夹中显示
+              </button>
+            </div>
+          )}
         </section>
         <section className="delivery-section">
           <h3>剪映专业版草稿交接</h3>
@@ -294,6 +319,21 @@ export function DeliveryPanel({
             BGM。导出时请选择剪映的本地草稿目录；其他版本需另行验证。
           </p>
           <div className="form-grid">
+            <label>
+              画幅比例
+              <select
+                aria-label="交接画幅比例"
+                value={aspect}
+                disabled={busy}
+                onChange={(e) => setAspect(e.target.value)}
+              >
+                <option value="1920x1080">16:9 横屏 (1920×1080)</option>
+                <option value="1080x1920">9:16 竖屏 (1080×1920)</option>
+                <option value="1440x1080">4:3 经典 (1440×1080)</option>
+                <option value="1080x1440">3:4 竖版 (1080×1440)</option>
+                <option value="1080x1080">1:1 方形 (1080×1080)</option>
+              </select>
+            </label>
             <label>
               序列帧率
               <select
@@ -321,19 +361,44 @@ export function DeliveryPanel({
               />
               缺素材镜头生成文字占位图
             </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={includeSubtitles}
+                disabled={busy}
+                onChange={(e) => setIncludeSubtitles(e.target.checked)}
+              />
+              将镜头动作/对白生成字幕轨
+            </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={includeReferenceAudio}
+                disabled={busy}
+                onChange={(e) => setIncludeReferenceAudio(e.target.checked)}
+              />
+              包含镜头参考音频轨
+            </label>
           </div>
           <button
             disabled={busy || !project.shots.length}
             onClick={() =>
               void onRun(async () => {
+                const [w, h] = aspect.split('x').map(Number);
                 await window.watercut.saveTimelineSettings(project.directory, {
                   ...project.timelineSettings,
+                  width: w || project.timelineSettings.width,
+                  height: h || project.timelineSettings.height,
                   fpsNum: rate,
                   fpsDen: 1,
                 });
                 const result = await window.watercut.exportJianying(
                   project.directory,
-                  { placeholders },
+                  {
+                    placeholders,
+                    includeSubtitles,
+                    includeReferenceAudio,
+                  },
                 );
                 if (result) setHandoff(result.directory);
                 return await window.watercut.readProject(project.directory);
@@ -343,9 +408,18 @@ export function DeliveryPanel({
             导出剪映草稿文件夹
           </button>
           {handoff && (
-            <p className="path delivery-success">
-              草稿已导出，可在剪映本地草稿列表打开：{handoff}
-            </p>
+            <div className="delivery-success" role="status">
+              <p className="path">
+                草稿已导出，可在剪映本地草稿列表打开：{handoff}
+              </p>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => void window.watercut.showInFolder(handoff)}
+              >
+                在文件夹中显示
+              </button>
+            </div>
           )}
         </section>
         <section className="delivery-section">

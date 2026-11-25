@@ -9,6 +9,7 @@ export function registerProjectIPC(context: ApplicationContext) {
   const mutations: Record<string, DataMethod<'project'>> = {
     'project:rename': 'renameProject',
     'project:archive': 'archiveProject',
+    'project:restore-state': 'restoreProjectState',
     'shot:add': 'addShot',
     'shot:update': 'updateShot',
     'shot:delete': 'deleteShot',

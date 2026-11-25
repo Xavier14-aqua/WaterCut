@@ -49,6 +49,7 @@ export const workerMethods = {
     'renameProject',
     'reorderScriptBlocks',
     'reorderShots',
+    'restoreProjectState',
     'saveAudioClip',
     'saveIdeaBox',
     'saveScriptBlock',

@@ -1,6 +1,8 @@
+import { useRef } from 'react';
 import type { Project, Shot } from '../../../shared/models';
 import { statusLabel } from './StoryboardView';
 import { kindLabel } from '../resources';
+import { mediaUrl } from '../../platform/media-url';
 export function ShotInspector({
   shot,
   project,
@@ -23,6 +25,7 @@ export function ShotInspector({
 }) {
   const binding = project.shotAssets.find((b) => b.shotId === shot.id);
   const primary = project.assets.find((a) => a.id === binding?.assetId);
+  const previewVideo = useRef<HTMLVideoElement | null>(null);
   return (
     <>
       <h2>镜头 {shot.position + 1}</h2>
@@ -243,38 +246,87 @@ export function ShotInspector({
         </div>
       )}
       {primary?.kind === 'video' && binding && (
-        <div className="form-grid">
-          <label>
-            入点（秒）
-            <input
-              type="number"
-              min="0"
-              step=".1"
-              value={binding.inMs / 1000}
-              onChange={(e) =>
-                onPatchTrim(shot.id, {
-                  inMs: Math.round(Number(e.target.value) * 1000),
-                })
-              }
-            />
-          </label>
-          <label>
-            出点（空为片尾）
-            <input
-              type="number"
-              min=".1"
-              step=".1"
-              value={binding.outMs === null ? '' : binding.outMs / 1000}
-              onChange={(e) =>
-                onPatchTrim(shot.id, {
-                  outMs: e.target.value
-                    ? Math.round(Number(e.target.value) * 1000)
-                    : null,
-                })
-              }
-            />
-          </label>
-        </div>
+        <>
+          {!primary.missing && (
+            <div className="shot-trim-preview">
+              <video
+                ref={previewVideo}
+                src={mediaUrl(project.id, primary.id)}
+                controls
+                preload="metadata"
+                style={{ width: '100%', maxHeight: 160, borderRadius: 4 }}
+              />
+              <div className="toolbar">
+                <button
+                  type="button"
+                  className="quiet"
+                  disabled={busy}
+                  onClick={() => {
+                    const ms = Math.round(
+                      (previewVideo.current?.currentTime ?? 0) * 1000,
+                    );
+                    onPatchTrim(shot.id, {
+                      inMs: ms,
+                      ...(binding.outMs !== null && binding.outMs <= ms
+                        ? { outMs: null }
+                        : {}),
+                    });
+                  }}
+                >
+                  [ 设当前为入点
+                </button>
+                <button
+                  type="button"
+                  className="quiet"
+                  disabled={busy}
+                  onClick={() => {
+                    const ms = Math.max(
+                      binding.inMs + 100,
+                      Math.round(
+                        (previewVideo.current?.currentTime ?? 0) * 1000,
+                      ),
+                    );
+                    onPatchTrim(shot.id, { outMs: ms });
+                  }}
+                >
+                  ] 设当前为出点
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="form-grid">
+            <label>
+              入点（秒）
+              <input
+                type="number"
+                min="0"
+                step=".1"
+                value={binding.inMs / 1000}
+                onChange={(e) =>
+                  onPatchTrim(shot.id, {
+                    inMs: Math.round(Number(e.target.value) * 1000),
+                  })
+                }
+              />
+            </label>
+            <label>
+              出点（空为片尾）
+              <input
+                type="number"
+                min=".1"
+                step=".1"
+                value={binding.outMs === null ? '' : binding.outMs / 1000}
+                onChange={(e) =>
+                  onPatchTrim(shot.id, {
+                    outMs: e.target.value
+                      ? Math.round(Number(e.target.value) * 1000)
+                      : null,
+                  })
+                }
+              />
+            </label>
+          </div>
+        </>
       )}
       <label>
         参考音频
@@ -285,10 +337,13 @@ export function ShotInspector({
           }
           onChange={(e) => {
             const assetId = e.currentTarget.value;
-            if (assetId)
-              void onRun(() =>
-                window.watercut.linkAudio(project.directory, shot.id, assetId),
-              );
+            void onRun(() =>
+              window.watercut.linkAudio(
+                project.directory,
+                shot.id,
+                assetId || null,
+              ),
+            );
           }}
         >
           <option value="">尚未关联</option>

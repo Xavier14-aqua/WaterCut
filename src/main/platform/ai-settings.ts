@@ -8,13 +8,21 @@ export function aiFile() {
 
 export function readAISettings(): {
   model: string;
+  baseUrl?: string;
   encryptedKey: string;
 } {
   try {
-    return JSON.parse(readFileSync(aiFile(), 'utf8'));
+    const parsed = JSON.parse(readFileSync(aiFile(), 'utf8'));
+    return {
+      model: typeof parsed.model === 'string' ? parsed.model : '',
+      baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : '',
+      encryptedKey:
+        typeof parsed.encryptedKey === 'string' ? parsed.encryptedKey : '',
+    };
   } catch {
     return {
       model: '',
+      baseUrl: '',
       encryptedKey: '',
     };
   }

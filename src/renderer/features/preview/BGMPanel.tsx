@@ -6,15 +6,24 @@ type ClipInput = Omit<AudioClip, 'id'> & { id?: string };
 export function BGMPanel({
   project,
   busy,
+  zoom = 38,
   onRun,
 }: {
   project: Project;
   busy: boolean;
+  zoom?: number;
   onRun: (action: () => Promise<unknown>) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState<ClipInput | null>(null),
     [videoGain, setVideoGain] = useState(project.timelineSettings.videoGain),
-    [bgmGain, setBgmGain] = useState(project.timelineSettings.bgmGain);
+    [bgmGain, setBgmGain] = useState(project.timelineSettings.bgmGain),
+    [dragState, setDragState] = useState<{
+      clip: AudioClip;
+      mode: 'move' | 'right';
+      startX: number;
+      deltaMs: number;
+      maxOutMs: number;
+    } | null>(null);
   useEffect(() => {
     setVideoGain(project.timelineSettings.videoGain);
     setBgmGain(project.timelineSettings.bgmGain);
@@ -94,6 +103,128 @@ export function BGMPanel({
       </button>
       {!assets.length && <p className="muted">项目还没有音频素材。</p>}
       <div className="bgm-list">
+        {project.audioClips.length > 0 && (
+          <div className="timeline-scroll" style={{ marginBottom: 8 }}>
+            <div
+              className="timeline-track bgm-visual-track"
+              style={{
+                position: 'relative',
+                height: 36,
+                width: Math.max(600, (Math.max(total, 5000) / 1000) * zoom),
+              }}
+            >
+              {project.audioClips.map((c) => {
+                const asset = project.assets.find((a) => a.id === c.assetId);
+                const activeDrag =
+                  dragState?.clip.id === c.id ? dragState : null;
+                const startMs = Math.max(
+                  0,
+                  c.timelineStartMs +
+                    (activeDrag?.mode === 'move' ? activeDrag.deltaMs : 0),
+                );
+                const outMs = Math.max(
+                  c.inMs + 100,
+                  Math.min(
+                    activeDrag?.maxOutMs ?? c.outMs,
+                    c.outMs +
+                      (activeDrag?.mode === 'right' ? activeDrag.deltaMs : 0),
+                  ),
+                );
+                const durMs = outMs - c.inMs;
+                return (
+                  <div
+                    key={c.id}
+                    className="timeline-clip"
+                    title="拖动调整时间线起点，拖右侧边缘调整长度，双击编辑详情"
+                    style={{
+                      position: 'absolute',
+                      left: (startMs / 1000) * zoom,
+                      width: Math.max(16, (durMs / 1000) * zoom),
+                      height: 30,
+                      top: 3,
+                      cursor: busy ? 'default' : 'grab',
+                    }}
+                    onDoubleClick={() => setEditing({ ...c })}
+                    onPointerDown={(e) => {
+                      if (busy) return;
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      setDragState({
+                        clip: c,
+                        mode: 'move',
+                        startX: e.clientX,
+                        deltaMs: 0,
+                        maxOutMs: knownDuration(asset!) ?? c.outMs,
+                      });
+                    }}
+                    onPointerMove={(e) => {
+                      if (!dragState || dragState.clip.id !== c.id) return;
+                      const raw =
+                        Math.round(
+                          (((e.clientX - dragState.startX) / zoom) * 1000) /
+                            100,
+                        ) * 100;
+                      setDragState({
+                        ...dragState,
+                        deltaMs: raw,
+                      });
+                    }}
+                    onPointerUp={() => {
+                      if (!dragState || dragState.clip.id !== c.id) return;
+                      const current = dragState;
+                      setDragState(null);
+                      if (!current.deltaMs) return;
+                      const nextClip: AudioClip =
+                        current.mode === 'move'
+                          ? {
+                              ...c,
+                              timelineStartMs: Math.max(
+                                0,
+                                c.timelineStartMs + current.deltaMs,
+                              ),
+                            }
+                          : {
+                              ...c,
+                              outMs: Math.max(
+                                c.inMs + 100,
+                                Math.min(
+                                  current.maxOutMs,
+                                  c.outMs + current.deltaMs,
+                                ),
+                              ),
+                            };
+                      void onRun(() =>
+                        window.watercut.saveAudioClip(
+                          project.directory,
+                          nextClip,
+                        ),
+                      );
+                    }}
+                    onPointerCancel={() => setDragState(null)}
+                  >
+                    <span className="clip-label">
+                      ♫ {asset?.name ?? '音频'} ({(startMs / 1000).toFixed(1)}s)
+                    </span>
+                    <span
+                      className="resize-handle right"
+                      onPointerDown={(e) => {
+                        if (busy) return;
+                        e.stopPropagation();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        setDragState({
+                          clip: c,
+                          mode: 'right',
+                          startX: e.clientX,
+                          deltaMs: 0,
+                          maxOutMs: knownDuration(asset!) ?? c.outMs,
+                        });
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {project.audioClips.map((c) => (
           <div className="bgm-row" key={c.id}>
             <div>

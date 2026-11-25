@@ -14,6 +14,7 @@ export {
   renameProject,
   forkProjectIdentity,
   archiveProject,
+  restoreProjectState,
 } from './services/lifecycle';
 export {
   addIdea,

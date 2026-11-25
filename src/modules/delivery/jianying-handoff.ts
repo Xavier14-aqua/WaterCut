@@ -37,13 +37,18 @@ export async function exportJianying(
   const settings = z
       .object({
         placeholders: z.boolean(),
+        includeSubtitles: z.boolean().optional(),
+        includeReferenceAudio: z.boolean().optional(),
         baseRevision: z.number().int().nonnegative(),
       })
       .parse(input),
     project = hydrateProject(directory, root);
   if (project.revision !== settings.baseRevision)
     throw new Error('项目在交接准备期间有更新，请重新导出');
-  const timeline = buildTimelineDocument(project, settings.placeholders);
+  const timeline = buildTimelineDocument(project, settings.placeholders, {
+    includeSubtitles: settings.includeSubtitles,
+    includeReferenceAudio: settings.includeReferenceAudio,
+  });
   jianyingDocuments(timeline, path.resolve(parent)); // Fail unsupported rates before copying.
   const target = path.resolve(parent),
     // eslint-disable-next-line no-control-regex -- Reject control characters in archive paths and destination names.

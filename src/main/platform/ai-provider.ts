@@ -24,16 +24,40 @@ export interface AIProvider {
     model: string,
     key: string,
     signal?: AbortSignal,
+    baseUrl?: string,
   ) => Promise<unknown>;
   generateDraft(
     ideas: Pick<Idea, 'text' | 'tags' | 'notes'>[],
     model: string,
     key: string,
+    baseUrl?: string,
   ): Promise<DraftShot[]>;
+}
+function resolveEndpoint(baseUrl?: string): {
+  url: string;
+  chatCompletions: boolean;
+} {
+  const trimmed = (baseUrl ?? '').trim().replace(/\/+$/, '');
+  if (!trimmed)
+    return {
+      url: 'https://api.openai.com/v1/responses',
+      chatCompletions: false,
+    };
+  if (/\/chat\/completions$/i.test(trimmed))
+    return { url: trimmed, chatCompletions: true };
+  if (/\/responses$/i.test(trimmed))
+    return { url: trimmed, chatCompletions: false };
+  const isOpenAI = /^https:\/\/api\.openai\.com(\/v1)?$/i.test(trimmed);
+  const v1 = /\/v\d+$/i.test(trimmed) ? trimmed : `${trimmed}/v1`;
+  return {
+    url: isOpenAI ? `${v1}/responses` : `${v1}/chat/completions`,
+    chatCompletions: !isOpenAI,
+  };
 }
 async function requestResponseText(options: {
   model: string;
   key: string;
+  baseUrl?: string;
   formatName: string;
   schema: Record<string, unknown>;
   systemPrompt: string;
@@ -46,6 +70,7 @@ async function requestResponseText(options: {
   emptyMessage: string;
 }): Promise<string> {
   if (!options.model.trim()) throw new Error('请先填写模型名称');
+  const endpoint = resolveEndpoint(options.baseUrl);
   const controller = new AbortController(),
     cancel = () => controller.abort();
   options.signal?.addEventListener('abort', cancel, { once: true });
@@ -54,28 +79,45 @@ async function requestResponseText(options: {
   try {
     let response: Response;
     try {
-      response = await fetch('https://api.openai.com/v1/responses', {
+      const payload = endpoint.chatCompletions
+        ? {
+            model: options.model,
+            response_format: {
+              type: 'json_schema',
+              json_schema: {
+                name: options.formatName,
+                strict: true,
+                schema: options.schema,
+              },
+            },
+            messages: [
+              { role: 'system', content: options.systemPrompt },
+              { role: 'user', content: options.userContent },
+            ],
+          }
+        : {
+            model: options.model,
+            text: {
+              format: {
+                type: 'json_schema',
+                name: options.formatName,
+                strict: true,
+                schema: options.schema,
+              },
+            },
+            input: [
+              { role: 'system', content: options.systemPrompt },
+              { role: 'user', content: options.userContent },
+            ],
+          };
+      response = await fetch(endpoint.url, {
         method: 'POST',
         signal: controller.signal,
         headers: {
           Authorization: `Bearer ${options.key}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          model: options.model,
-          text: {
-            format: {
-              type: 'json_schema',
-              name: options.formatName,
-              strict: true,
-              schema: options.schema,
-            },
-          },
-          input: [
-            { role: 'system', content: options.systemPrompt },
-            { role: 'user', content: options.userContent },
-          ],
-        }),
+        body: JSON.stringify(payload),
       });
     } catch (error) {
       if (controller.signal.aborted)
@@ -112,11 +154,15 @@ async function requestResponseText(options: {
     } else {
       data = await response.json();
     }
-    const text = (data.output ?? [])
-      .flatMap((item: any) => item.content ?? [])
-      .filter((item: any) => item.type === 'output_text')
-      .map((item: any) => item.text ?? '')
-      .join('');
+    const text =
+      (data.output ?? [])
+        .flatMap((item: any) => item.content ?? [])
+        .filter((item: any) => item.type === 'output_text')
+        .map((item: any) => item.text ?? '')
+        .join('') ||
+      (data.choices ?? [])
+        .map((choice: any) => choice?.message?.content ?? '')
+        .join('');
     if (!text) throw new Error(options.emptyMessage);
     return text;
   } catch (error) {
@@ -135,12 +181,13 @@ async function requestResponseText(options: {
 
 export const openAIProvider: AIProvider = {
   suggest: generateSuggestions,
-  async generateDraft(ideas, model, key) {
+  async generateDraft(ideas, model, key, baseUrl) {
     if (!ideas.length || ideas.length > 30)
       throw new Error('请选择 1～30 张灵感卡片');
     const text = await requestResponseText({
       model,
       key,
+      baseUrl,
       formatName: 'storyboard_draft',
       schema: {
         type: 'object',
@@ -197,6 +244,7 @@ export async function generateSuggestions(
   model: string,
   key: string,
   signal?: AbortSignal,
+  baseUrl?: string,
 ): Promise<unknown> {
   const prompts = {
     outline:
@@ -212,6 +260,7 @@ export async function generateSuggestions(
     const text = await requestResponseText({
       model,
       key,
+      baseUrl,
       formatName: `watercut_${kind}`,
       schema,
       systemPrompt: prompts[kind],

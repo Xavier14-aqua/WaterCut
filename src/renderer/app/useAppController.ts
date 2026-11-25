@@ -1,6 +1,7 @@
 import { SaveCoordinator } from './save/SaveCoordinator';
 import { createProjectEditors } from './editing/project-editors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { projectDocument, type ProjectDocument } from '../../shared/document';
 import type {
   ImportProgress,
   LibraryPage,
@@ -69,6 +70,19 @@ export function useAppController() {
     running = useRef<Promise<unknown>>(Promise.resolve());
   const reported = useRef(new Set<string>());
   const libraryIdRef = useRef('');
+  const undoStack = useRef<ProjectDocument[]>([]),
+    redoStack = useRef<ProjectDocument[]>([]);
+  function recordUndoSnapshot(current: Project | null) {
+    if (!current) return;
+    try {
+      const snap = projectDocument(current);
+      undoStack.current.push(snap);
+      if (undoStack.current.length > 20) undoStack.current.shift();
+      redoStack.current = [];
+    } catch {
+      /* Skip snapshot if intermediate state is not a complete document. */
+    }
+  }
   const coordinatorRef = useRef<SaveCoordinator | null>(null);
   const saveHandlers = {
     currentProjectId: () => projectRef.current?.id,
@@ -118,6 +132,8 @@ export function useAppController() {
       setSelectedIdeas([]);
       setSelection(null);
       setOrder(null);
+      undoStack.current = [];
+      redoStack.current = [];
     }
     projectRef.current = remote;
     setProject(remote);
@@ -165,14 +181,23 @@ export function useAppController() {
     const operation = (async () => {
       try {
         await flush();
+        const before = projectRef.current;
         const result = await action();
         if (
           result &&
           typeof result === 'object' &&
           'shots' in result &&
           'directory' in result
-        )
-          applyResult(result as Project);
+        ) {
+          const nextProj = result as Project;
+          if (
+            before &&
+            before.id === nextProj.id &&
+            nextProj.revision > before.revision
+          )
+            recordUndoSnapshot(before);
+          applyResult(nextProj);
+        }
         await reloadLibrary().catch(() => undefined);
         setMessage(result === null ? '已取消' : '已保存');
         return result !== null;
@@ -217,6 +242,57 @@ export function useAppController() {
       offClose();
       saveCoordinator.clearTimers();
     };
+  }, []);
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        busyRef.current ||
+        !projectRef.current
+      )
+        return;
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('input,textarea,select,[contenteditable="true"]')
+      )
+        return;
+      const key = event.key.toLowerCase();
+      const isUndo = key === 'z' && !event.shiftKey;
+      const isRedo = key === 'y' || (key === 'z' && event.shiftKey);
+      if (!isUndo && !isRedo) return;
+      const stack = isUndo ? undoStack.current : redoStack.current;
+      const target = stack.pop();
+      if (!target) return;
+      event.preventDefault();
+      const current = projectRef.current;
+      try {
+        const currentDoc = projectDocument(current);
+        if (isUndo) redoStack.current.push(currentDoc);
+        else undoStack.current.push(currentDoc);
+      } catch {}
+      busyRef.current = true;
+      setBusy(true);
+      setMessage(isUndo ? '正在撤回…' : '正在重做…');
+      void (async () => {
+        try {
+          await flush();
+          const restored = await window.watercut.restoreProjectState(
+            current.directory,
+            target,
+          );
+          applyProject(restored);
+          setMessage(isUndo ? '已撤回' : '已重做');
+        } catch (error) {
+          setMessage(`操作失败：${friendly(error)}`);
+        } finally {
+          busyRef.current = false;
+          setBusy(false);
+        }
+      })();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
   function readRecent(): string[] {
     try {

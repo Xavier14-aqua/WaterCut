@@ -22,6 +22,8 @@ import type {
 // Public UI capabilities. RPC data is serializable; subscription callbacks stay at the bridge.
 // Runtime input validation stays in IPC handlers and business services.
 export interface WaterCutAPI {
+  showInFolder(targetPath: string): Promise<boolean>;
+  restoreProjectState(directory: string, snapshot: unknown): Promise<Project>;
   localEchoes(input: {
     text: string;
     tags: string;
@@ -32,7 +34,11 @@ export interface WaterCutAPI {
   }>;
   exportJianying(
     directory: string,
-    input: { placeholders: boolean },
+    input: {
+      placeholders: boolean;
+      includeSubtitles?: boolean;
+      includeReferenceAudio?: boolean;
+    },
   ): Promise<{
     directory: string;
     videoClips: number;
@@ -293,17 +299,21 @@ export interface WaterCutAPI {
   disconnectIdeas(directory: string, id: string): Promise<Project>;
   getAISettings(): Promise<{
     model: string;
+    baseUrl?: string;
     hasKey: boolean;
   }>;
   saveAISettings(
     model: string,
     key: string,
+    baseUrl?: string,
   ): Promise<{
     model: string;
+    baseUrl?: string;
     hasKey: boolean;
   }>;
   clearAIKey(): Promise<{
     model: string;
+    baseUrl?: string;
     hasKey: boolean;
   }>;
   generateDraft(directory: string, ideaIds: string[]): Promise<DraftShot[]>;
@@ -337,7 +347,7 @@ export interface WaterCutAPI {
   linkAudio(
     directory: string,
     shotId: string,
-    assetId: string,
+    assetId: string | null,
   ): Promise<Project>;
   updateTrim(
     directory: string,

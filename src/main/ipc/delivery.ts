@@ -177,7 +177,13 @@ export function registerDeliveryIPC(context: ApplicationContext) {
 
   ipcMain.handle('export:jianying', async (event, directory, input) => {
     const dir = await allowedProject(directory),
-      settings = z.object({ placeholders: z.boolean() }).parse(input),
+      settings = z
+        .object({
+          placeholders: z.boolean(),
+          includeSubtitles: z.boolean().optional(),
+          includeReferenceAudio: z.boolean().optional(),
+        })
+        .parse(input),
       root = activeLibraryRoot();
     const choice = await dialog.showOpenDialog({
       title: '选择剪映交接文件夹的保存位置',
@@ -192,7 +198,10 @@ export function registerDeliveryIPC(context: ApplicationContext) {
           dir,
           root,
         ]),
-        timeline = buildTimelineDocument(project, settings.placeholders);
+        timeline = buildTimelineDocument(project, settings.placeholders, {
+          includeSubtitles: settings.includeSubtitles,
+          includeReferenceAudio: settings.includeReferenceAudio,
+        });
       const temporary = mkdtempSync(
         path.join(tmpdir(), 'watercut-handoff-images-'),
       );

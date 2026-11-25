@@ -371,9 +371,36 @@ export function PreviewView({
           </p>
           <h1>先看见整条故事</h1>
         </div>
-        <span className="muted">
-          {clips.length} 镜头 · {seconds(total)}
-        </span>
+        <div className="toolbar">
+          <label>
+            画幅
+            <select
+              aria-label="画幅比例"
+              disabled={busy}
+              value={`${project.timelineSettings.width}x${project.timelineSettings.height}`}
+              onChange={(e) => {
+                const [w, h] = e.target.value.split('x').map(Number);
+                if (w && h)
+                  void onRun(() =>
+                    window.watercut.saveTimelineSettings(project.directory, {
+                      ...project.timelineSettings,
+                      width: w,
+                      height: h,
+                    }),
+                  );
+              }}
+            >
+              <option value="1920x1080">16:9 横屏 (1920×1080)</option>
+              <option value="1080x1920">9:16 竖屏 (1080×1920)</option>
+              <option value="1440x1080">4:3 经典 (1440×1080)</option>
+              <option value="1080x1440">3:4 竖版 (1080×1440)</option>
+              <option value="1080x1080">1:1 方形 (1080×1080)</option>
+            </select>
+          </label>
+          <span className="muted">
+            {clips.length} 镜头 · {seconds(total)}
+          </span>
+        </div>
       </div>
       {!clip ? (
         <div className="empty-state">添加镜头后即可预览。</div>
@@ -584,7 +611,7 @@ export function PreviewView({
           />
         </div>
       </div>
-      <BGMPanel project={project} busy={busy} onRun={onRun} />
+      <BGMPanel project={project} busy={busy} zoom={zoom} onRun={onRun} />
     </section>
   );
 }

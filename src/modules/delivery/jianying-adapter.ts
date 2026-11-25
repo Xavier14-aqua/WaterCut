@@ -180,6 +180,68 @@ export function jianyingDocuments(timeline: TimelineDocument, folder: string) {
           .map((c) => segment(c, false)),
         type: 'audio',
       })),
+    ...(timeline.subtitles?.length
+      ? [
+          {
+            attribute: 0,
+            flag: 0,
+            id: id(),
+            is_default_name: false,
+            name: 'WaterCut 镜头对白',
+            segments: timeline.subtitles.map((sub) => {
+              const textId = id();
+              all.texts.push({
+                id: textId,
+                type: 'subtitle',
+                name: sub.text.slice(0, 40),
+                content: JSON.stringify({
+                  text: sub.text,
+                  styles: [
+                    {
+                      fill: {
+                        content: {
+                          solid: { color: [1, 1, 1] },
+                        },
+                      },
+                      range: [0, sub.text.length],
+                      size: 7,
+                    },
+                  ],
+                }),
+                font_size: 7,
+                text_color: '#FFFFFF',
+                alignment: 1,
+                check_flag: 7,
+              });
+              return {
+                id: id(),
+                material_id: textId,
+                target_timerange: {
+                  start: sub.startUs,
+                  duration: sub.durationUs,
+                },
+                source_timerange: null,
+                speed: 1,
+                volume: 1,
+                visible: true,
+                track_attribute: 0,
+                track_render_index: 100,
+                extra_material_refs: [],
+                common_keyframes: [],
+                keyframe_refs: [],
+                clip: {
+                  alpha: 1,
+                  flip: { horizontal: false, vertical: false },
+                  rotation: 0,
+                  scale: { x: 1, y: 1 },
+                  transform: { x: 0, y: -0.78 },
+                },
+              };
+            }),
+            type: 'text',
+          },
+        ]
+      : []),
   ];
   Object.assign(meta, {
     draft_id: draftId,

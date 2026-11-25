@@ -14,36 +14,54 @@ export function registerAiIPC(context: ApplicationContext) {
     projectResult,
     activeAI,
   } = context;
-  ipcMain.handle('ai:settings', () => ({
-    model: readAISettings().model,
-    hasKey: !!readAISettings().encryptedKey,
-  }));
-
-  ipcMain.handle('ai:save-settings', (_event, modelInput, keyInput) => {
-    const model = z.string().trim().min(1).max(100).parse(modelInput),
-      key = z.string().max(500).parse(keyInput),
-      old = readAISettings();
-    if (key && !safeStorage.isEncryptionAvailable())
-      throw new Error('当前系统不能安全保存密钥');
-    const encryptedKey = key
-      ? safeStorage.encryptString(key).toString('base64')
-      : old.encryptedKey;
-    mkdirSync(app.getPath('userData'), {
-      recursive: true,
-    });
-    writeFileSync(
-      `${aiFile()}.partial`,
-      JSON.stringify({
-        model,
-        encryptedKey,
-      }),
-    );
-    renameSync(`${aiFile()}.partial`, aiFile());
+  ipcMain.handle('ai:settings', () => {
+    const current = readAISettings();
     return {
-      model,
-      hasKey: !!encryptedKey,
+      model: current.model,
+      baseUrl: current.baseUrl ?? '',
+      hasKey: !!current.encryptedKey,
     };
   });
+
+  ipcMain.handle(
+    'ai:save-settings',
+    (_event, modelInput, keyInput, baseUrlInput = '') => {
+      const model = z.string().trim().min(1).max(100).parse(modelInput),
+        key = z.string().max(500).parse(keyInput),
+        baseUrl = z
+          .string()
+          .trim()
+          .max(500)
+          .refine(
+            (v) => !v || /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(v),
+            'AI 接口地址需以 http:// 或 https:// 开头',
+          )
+          .parse(baseUrlInput ?? ''),
+        old = readAISettings();
+      if (key && !safeStorage.isEncryptionAvailable())
+        throw new Error('当前系统不能安全保存密钥');
+      const encryptedKey = key
+        ? safeStorage.encryptString(key).toString('base64')
+        : old.encryptedKey;
+      mkdirSync(app.getPath('userData'), {
+        recursive: true,
+      });
+      writeFileSync(
+        `${aiFile()}.partial`,
+        JSON.stringify({
+          model,
+          baseUrl,
+          encryptedKey,
+        }),
+      );
+      renameSync(`${aiFile()}.partial`, aiFile());
+      return {
+        model,
+        baseUrl,
+        hasKey: !!encryptedKey,
+      };
+    },
+  );
 
   ipcMain.handle('ai:clear-key', () => {
     const old = readAISettings();
@@ -54,12 +72,14 @@ export function registerAiIPC(context: ApplicationContext) {
       `${aiFile()}.partial`,
       JSON.stringify({
         model: old.model,
+        baseUrl: old.baseUrl ?? '',
         encryptedKey: '',
       }),
     );
     renameSync(`${aiFile()}.partial`, aiFile());
     return {
       model: old.model,
+      baseUrl: old.baseUrl ?? '',
       hasKey: false,
     };
   });
@@ -77,6 +97,7 @@ export function registerAiIPC(context: ApplicationContext) {
       selected as any,
       settings.model,
       safeStorage.decryptString(Buffer.from(settings.encryptedKey, 'base64')),
+      settings.baseUrl,
     );
   });
 
@@ -135,6 +156,7 @@ export function registerAiIPC(context: ApplicationContext) {
         settings.model,
         safeStorage.decryptString(Buffer.from(settings.encryptedKey, 'base64')),
         controller.signal,
+        settings.baseUrl,
       );
       if (controller.signal.aborted || event.sender.isDestroyed())
         throw new Error('AI 请求已取消');

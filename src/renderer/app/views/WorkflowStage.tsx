@@ -196,24 +196,37 @@ export function WorkflowStage({ model }: { model: AppModel }) {
               window.watercut.moveShot(project.directory, id, offset),
             )
           }
+          onReorder={(ids) =>
+            void run(() => window.watercut.reorderShots(project.directory, ids))
+          }
           onDelete={(id) =>
             void run(() => window.watercut.deleteShot(project.directory, id))
           }
           filter={shotListFilter}
           onFilter={setShotListFilter}
           onPDF={() =>
-            void run(() =>
-              window.watercut.exportStoryboardPDF(project.directory, {
-                landscape: true,
-                checklist: true,
-                filter: shotListFilter,
-              }),
-            )
+            void run(async () => {
+              const file = await window.watercut.exportStoryboardPDF(
+                project.directory,
+                {
+                  landscape: true,
+                  checklist: true,
+                  filter: shotListFilter,
+                },
+              );
+              if (file) void window.watercut.showInFolder(file);
+              return file;
+            })
           }
           onExport={() =>
-            void run(() =>
-              window.watercut.exportShotList(project.directory, shotListFilter),
-            )
+            void run(async () => {
+              const file = await window.watercut.exportShotList(
+                project.directory,
+                shotListFilter,
+              );
+              if (file) void window.watercut.showInFolder(file);
+              return file;
+            })
           }
         />
       )}

@@ -26,6 +26,7 @@ export function StoryboardView({
   onPatch,
   onDrop,
   onMove,
+  onReorder,
   onDelete,
   checklist = false,
   onExport,
@@ -41,6 +42,7 @@ export function StoryboardView({
   onPatch: (shot: Shot, patch: Partial<Shot>) => void;
   onDrop: (shotId: string, resource: ResourceDrag) => void;
   onMove: (id: string, offset: -1 | 1) => void;
+  onReorder?: (ids: string[]) => void;
   onDelete: (id: string) => void;
   checklist?: boolean;
   onExport?: () => void;
@@ -231,12 +233,37 @@ export function StoryboardView({
                   <article
                     className={`shot-tile ${selected === shot.id ? 'selected' : ''} ${shot.needsReview ? 'needs-review' : ''}`}
                     key={shot.id}
+                    draggable={!checklist && !busy && !!onReorder}
+                    onDragStart={(e) => {
+                      if (checklist || busy) return;
+                      e.dataTransfer.setData(
+                        'application/x-watercut-shot-card',
+                        shot.id,
+                      );
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
                     onClick={() => onSelect(shot.id)}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
                       e.preventDefault();
+                      if (busy) return;
+                      const draggedShotId = e.dataTransfer.getData(
+                        'application/x-watercut-shot-card',
+                      );
+                      if (draggedShotId && !checklist && onReorder) {
+                        if (draggedShotId === shot.id) return;
+                        const ids = project.shots.map((s) => s.id),
+                          from = ids.indexOf(draggedShotId),
+                          to = ids.indexOf(shot.id);
+                        if (from >= 0 && to >= 0) {
+                          ids.splice(from, 1);
+                          ids.splice(to, 0, draggedShotId);
+                          onReorder(ids);
+                        }
+                        return;
+                      }
                       const resource = readResourceDrag(e);
-                      if (resource && !busy) onDrop(shot.id, resource);
+                      if (resource) onDrop(shot.id, resource);
                     }}
                   >
                     <div className="shot-tile-header">

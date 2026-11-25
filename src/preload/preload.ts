@@ -3,6 +3,10 @@ import { contextBridge, ipcRenderer } from 'electron';
 const localEchoes = (input: unknown) =>
   ipcRenderer.invoke('library:echoes', input);
 const api: WaterCutAPI = {
+  showInFolder: (targetPath: string) =>
+    ipcRenderer.invoke('app:show-in-folder', targetPath),
+  restoreProjectState: (directory: string, snapshot: unknown) =>
+    ipcRenderer.invoke('project:restore-state', directory, snapshot),
   localEchoes,
   listAIProposals: (directory: string) =>
     ipcRenderer.invoke('ai:proposals', directory),
@@ -221,8 +225,8 @@ const api: WaterCutAPI = {
   disconnectIdeas: (directory: string, id: string) =>
     ipcRenderer.invoke('board:disconnect', directory, id),
   getAISettings: () => ipcRenderer.invoke('ai:settings'),
-  saveAISettings: (model: string, key: string) =>
-    ipcRenderer.invoke('ai:save-settings', model, key),
+  saveAISettings: (model: string, key: string, baseUrl?: string) =>
+    ipcRenderer.invoke('ai:save-settings', model, key, baseUrl),
   clearAIKey: () => ipcRenderer.invoke('ai:clear-key'),
   generateDraft: (directory: string, ideaIds: string[]) =>
     ipcRenderer.invoke('ai:generate', directory, ideaIds),
@@ -268,7 +272,7 @@ const api: WaterCutAPI = {
     ipcRenderer.invoke('asset:candidate-add', directory, shotId, assetId),
   removeCandidate: (directory: string, shotId: string, assetId: string) =>
     ipcRenderer.invoke('asset:candidate-remove', directory, shotId, assetId),
-  linkAudio: (directory: string, shotId: string, assetId: string) =>
+  linkAudio: (directory: string, shotId: string, assetId: string | null) =>
     ipcRenderer.invoke('asset:link-audio', directory, shotId, assetId),
   updateTrim: (
     directory: string,
