@@ -45,41 +45,47 @@ export function GlobalLibrary({ model }: { model: AppModel }) {
     mode === 'library' && (
       <div className="global-library-layout">
         <main className="library-main">
-          <div className="section-heading">
+          <div className="section-heading library-top-header">
             <div>
               <p className="eyebrow">LIBRARY</p>
               <h1>平时囤下，创作时找到</h1>
             </div>
-          </div>
-          <div
-            className="library-scope-switch segmented"
-            aria-label="资源库范围"
-          >
-            <button
-              className={libraryView === 'global' ? 'active' : ''}
-              disabled={busy}
-              onClick={() => {
-                setLibraryView('global');
-                setSelection(null);
-              }}
+            <div
+              className="library-scope-switch segmented"
+              aria-label="资源库范围"
             >
-              全局总库
-            </button>
-            <button
-              className={libraryView === 'project' ? 'active' : ''}
-              disabled={busy}
-              onClick={() => {
-                setLibraryView('project');
-                setSelection(null);
-              }}
-            >
-              项目库
-            </button>
+              <button
+                className={libraryView === 'global' ? 'active' : ''}
+                disabled={busy}
+                onClick={() => {
+                  setLibraryView('global');
+                  setSelection(null);
+                }}
+              >
+                全局总库
+              </button>
+              <button
+                className={libraryView === 'project' ? 'active' : ''}
+                disabled={busy}
+                onClick={() => {
+                  setLibraryView('project');
+                  setSelection(null);
+                }}
+              >
+                项目库
+              </button>
+            </div>
           </div>
           {libraryView === 'global' ? (
             <>
-              <div className="incubate-bar">
-                <span>{globalSelection.length} 张卡片已选</span>
+              <div
+                className={`incubate-bar ${globalSelection.length === 0 ? 'collapsed' : ''}`}
+              >
+                <span>
+                  {globalSelection.length
+                    ? `${globalSelection.length} 张卡片已选`
+                    : '勾选卡片可建立关联或孵化为新项目'}
+                </span>
                 <input
                   aria-label="关系备注"
                   value={relationNote}

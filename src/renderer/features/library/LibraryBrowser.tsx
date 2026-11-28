@@ -130,205 +130,246 @@ export function LibraryBrowser({
       className={`library-browser ${compact ? 'compact' : ''}`}
       aria-label="全局资源库"
     >
-      <div className="section-heading">
-        <h2>全局总库</h2>
-        <button
-          className="quiet"
-          onClick={tab === 'ideas' ? onCreate : onImport}
-        >
-          {tab === 'ideas' ? '+ 记录灵感' : '+ 导入素材'}
-        </button>
+      <div className="section-heading library-browser-header">
+        <div className="library-header-left">
+          <h2>全局总库</h2>
+          <div className="segmented">
+            <button
+              className={tab === 'ideas' ? 'active' : ''}
+              onClick={() => {
+                setTab('ideas');
+                setQuery({});
+              }}
+            >
+              灵感
+            </button>
+            <button
+              className={tab === 'assets' ? 'active' : ''}
+              onClick={() => {
+                setTab('assets');
+                setQuery({});
+              }}
+            >
+              素材
+            </button>
+          </div>
+          {tab === 'ideas' && !compact && page && (
+            <IdeaLayoutSwitch
+              layout={boxView.layout}
+              busy={busy || loading}
+              onLayout={(layout) => {
+                boxView.setLayout(layout);
+                change({
+                  offset: 0,
+                });
+              }}
+            />
+          )}
+        </div>
+        <div className="library-cta-group">
+          <button
+            className="primary-cta"
+            onClick={tab === 'ideas' ? onCreate : onImport}
+          >
+            {tab === 'ideas' ? '+ 记录灵感' : '+ 导入素材'}
+          </button>
+          {!compact && (
+            <button
+              className="secondary"
+              onClick={tab === 'ideas' ? onImport : onCreate}
+            >
+              {tab === 'ideas' ? '+ 导入素材' : '+ 记录灵感'}
+            </button>
+          )}
+        </div>
       </div>
-      <div className="segmented">
-        <button
-          className={tab === 'ideas' ? 'active' : ''}
-          onClick={() => {
-            setTab('ideas');
-            setQuery({});
-          }}
-        >
-          灵感
-        </button>
-        <button
-          className={tab === 'assets' ? 'active' : ''}
-          onClick={() => {
-            setTab('assets');
-            setQuery({});
-          }}
-        >
-          素材
-        </button>
-      </div>
-      {tab === 'ideas' && !compact && page && (
-        <IdeaLayoutSwitch
-          layout={boxView.layout}
-          busy={busy || loading}
-          onLayout={(layout) => {
-            boxView.setLayout(layout);
-            change({
-              offset: 0,
-            });
-          }}
-        />
-      )}
-      <input
-        className="search"
-        aria-label="搜索全局库"
-        placeholder="文字、文件名或标签…"
-        value={query.search ?? ''}
-        onChange={(e) =>
-          change({
-            search: e.target.value,
-          })
-        }
-      />
-      <div className="filter-row">
-        <select
-          aria-label="资源分类"
-          value={query.kind ?? ''}
+      <div className="library-filter-bar">
+        <input
+          className="search"
+          aria-label="搜索全局库"
+          placeholder="搜索文字、文件名或标签…"
+          value={query.search ?? ''}
           onChange={(e) =>
             change({
-              kind: e.target.value,
+              search: e.target.value,
             })
           }
-        >
-          <option value="">全部类型</option>
-          {(tab === 'ideas'
-            ? Object.entries(kindLabel)
-            : [
-                ['video', '视频'],
-                ['image', '图片'],
-                ['audio', '音频'],
-              ]
-          ).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="时间分组"
-          value={group}
-          onChange={(e) => setGroup(e.target.value)}
-        >
-          <option value="none">普通列表</option>
-          <option value="week">按周</option>
-          <option value="month">按月</option>
-          <option value="year">按年</option>
-        </select>
-      </div>
-      {tab === 'ideas' && (
-        <label className="color-family-filter">
-          主色色系
+        />
+        <div className="library-filter-side">
           <select
-            aria-label="灵感颜色筛选"
-            value={query.color ?? ''}
+            aria-label="资源分类"
+            value={query.kind ?? ''}
             onChange={(e) =>
               change({
-                color: (e.target.value as ColorFamily) || undefined,
+                kind: e.target.value,
               })
             }
           >
-            <option value="">全部颜色</option>
-            {colorFamilies.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.label}
+            <option value="">全部类型</option>
+            {(tab === 'ideas'
+              ? Object.entries(kindLabel)
+              : [
+                  ['video', '视频'],
+                  ['image', '图片'],
+                  ['audio', '音频'],
+                ]
+            ).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
               </option>
             ))}
           </select>
-        </label>
-      )}
-      {!compact && (
-        <div className="filter-row">
-          <input
-            aria-label="精确标签"
-            placeholder="精确标签，如：雨后"
-            value={query.tag ?? ''}
-            onChange={(e) =>
-              change({
-                tag: e.target.value,
-              })
+          {tab === 'ideas' && (
+            <label className="color-family-filter">
+              <span className="sr-only">主色色系</span>
+              <select
+                aria-label="灵感颜色筛选"
+                value={query.color ?? ''}
+                onChange={(e) =>
+                  change({
+                    color: (e.target.value as ColorFamily) || undefined,
+                  })
+                }
+              >
+                <option value="">全部颜色</option>
+                {colorFamilies.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <select
+            aria-label="时间分组"
+            value={group}
+            onChange={(e) => setGroup(e.target.value)}
+          >
+            <option value="none">普通列表</option>
+            <option value="week">按周</option>
+            <option value="month">按月</option>
+            <option value="year">按年</option>
+          </select>
+          <details
+            className="library-more-filters"
+            open={
+              !!(
+                query.tag ||
+                query.after ||
+                query.before ||
+                query.hidden ||
+                query.starred ||
+                query.unused ||
+                query.missing
+              )
             }
-          />
-          <input
-            aria-label="起始日期"
-            type="date"
-            onChange={(e) =>
-              change({
-                after: e.target.value
-                  ? new Date(`${e.target.value}T00:00:00`).toISOString()
-                  : undefined,
-              })
-            }
-          />
-          <input
-            aria-label="结束日期"
-            type="date"
-            onChange={(e) => {
-              const d = e.target.value
-                ? new Date(`${e.target.value}T00:00:00`)
-                : null;
-              d?.setDate(d.getDate() + 1);
-              change({
-                before: d?.toISOString(),
-              });
-            }}
-          />
+          >
+            <summary>
+              更多筛选
+              {(query.tag ||
+                query.after ||
+                query.before ||
+                query.hidden ||
+                query.starred ||
+                query.unused ||
+                query.missing) && <i className="filter-dot" />}
+            </summary>
+            <div className="library-more-popover">
+              {!compact && (
+                <div className="filter-row">
+                  <input
+                    aria-label="精确标签"
+                    placeholder="精确标签，如：雨后"
+                    value={query.tag ?? ''}
+                    onChange={(e) =>
+                      change({
+                        tag: e.target.value,
+                      })
+                    }
+                  />
+                  <input
+                    aria-label="起始日期"
+                    type="date"
+                    onChange={(e) =>
+                      change({
+                        after: e.target.value
+                          ? new Date(`${e.target.value}T00:00:00`).toISOString()
+                          : undefined,
+                      })
+                    }
+                  />
+                  <input
+                    aria-label="结束日期"
+                    type="date"
+                    onChange={(e) => {
+                      const d = e.target.value
+                        ? new Date(`${e.target.value}T00:00:00`)
+                        : null;
+                      d?.setDate(d.getDate() + 1);
+                      change({
+                        before: d?.toISOString(),
+                      });
+                    }}
+                  />
+                </div>
+              )}
+              <div className="filter-chips">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!query.hidden}
+                    onChange={(e) =>
+                      change({
+                        hidden: e.target.checked,
+                      })
+                    }
+                  />
+                  已隐藏
+                </label>
+                {tab === 'assets' && (
+                  <>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!query.starred}
+                        onChange={(e) =>
+                          change({
+                            starred: e.target.checked,
+                          })
+                        }
+                      />
+                      星标
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!query.unused}
+                        onChange={(e) =>
+                          change({
+                            unused: e.target.checked,
+                          })
+                        }
+                      />
+                      未作主画面
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!query.missing}
+                        onChange={(e) =>
+                          change({
+                            missing: e.target.checked,
+                          })
+                        }
+                      />
+                      缺失
+                    </label>
+                  </>
+                )}
+              </div>
+            </div>
+          </details>
         </div>
-      )}
-      <div className="filter-chips">
-        <label>
-          <input
-            type="checkbox"
-            checked={!!query.hidden}
-            onChange={(e) =>
-              change({
-                hidden: e.target.checked,
-              })
-            }
-          />
-          已隐藏
-        </label>
-        {tab === 'assets' && (
-          <>
-            <label>
-              <input
-                type="checkbox"
-                checked={!!query.starred}
-                onChange={(e) =>
-                  change({
-                    starred: e.target.checked,
-                  })
-                }
-              />
-              星标
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={!!query.unused}
-                onChange={(e) =>
-                  change({
-                    unused: e.target.checked,
-                  })
-                }
-              />
-              未作主画面
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={!!query.missing}
-                onChange={(e) =>
-                  change({
-                    missing: e.target.checked,
-                  })
-                }
-              />
-              缺失
-            </label>
-          </>
-        )}
       </div>
       {tab === 'ideas' && !compact && page && (
         <IdeaBoxOrganizer
