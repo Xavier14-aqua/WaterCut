@@ -131,41 +131,7 @@ export function LibraryBrowser({
       aria-label="全局资源库"
     >
       <div className="section-heading library-browser-header">
-        <div className="library-header-left">
-          <h2>全局总库</h2>
-          <div className="segmented">
-            <button
-              className={tab === 'ideas' ? 'active' : ''}
-              onClick={() => {
-                setTab('ideas');
-                setQuery({});
-              }}
-            >
-              灵感
-            </button>
-            <button
-              className={tab === 'assets' ? 'active' : ''}
-              onClick={() => {
-                setTab('assets');
-                setQuery({});
-              }}
-            >
-              素材
-            </button>
-          </div>
-          {tab === 'ideas' && !compact && page && (
-            <IdeaLayoutSwitch
-              layout={boxView.layout}
-              busy={busy || loading}
-              onLayout={(layout) => {
-                boxView.setLayout(layout);
-                change({
-                  offset: 0,
-                });
-              }}
-            />
-          )}
-        </div>
+        <h2>全局总库</h2>
         <div className="library-cta-group">
           <button
             className="primary-cta"
@@ -183,7 +149,39 @@ export function LibraryBrowser({
           )}
         </div>
       </div>
+      <div className="segmented library-kind-tabs">
+        <button
+          className={tab === 'ideas' ? 'active' : ''}
+          onClick={() => {
+            setTab('ideas');
+            setQuery({});
+          }}
+        >
+          灵感
+        </button>
+        <button
+          className={tab === 'assets' ? 'active' : ''}
+          onClick={() => {
+            setTab('assets');
+            setQuery({});
+          }}
+        >
+          素材
+        </button>
+      </div>
       <div className="library-filter-bar">
+        {tab === 'ideas' && !compact && page && (
+          <IdeaLayoutSwitch
+            layout={boxView.layout}
+            busy={busy || loading}
+            onLayout={(layout) => {
+              boxView.setLayout(layout);
+              change({
+                offset: 0,
+              });
+            }}
+          />
+        )}
         <input
           className="search"
           aria-label="搜索全局库"

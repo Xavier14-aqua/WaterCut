@@ -96,6 +96,10 @@
   gap: 8px;
   margin: 10px 0 14px;
 }
+.library-filter-bar .idea-layout-switch {
+  margin: 0;
+  max-width: 240px;
+}
 .library-filter-bar .search {
   flex: 1 1 220px;
   min-width: 160px;

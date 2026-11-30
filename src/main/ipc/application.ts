@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -11,7 +11,8 @@ export function registerApplicationIPC(context: ApplicationContext) {
     const target = z.string().min(1).max(2048).parse(targetInput),
       resolved = path.resolve(target);
     if (!existsSync(resolved)) return false;
-    shell.showItemInFolder(resolved);
+    if (!app.commandLine.hasSwitch('watercut-smoke'))
+      shell.showItemInFolder(resolved);
     return true;
   });
   ipcMain.on('app:close-ready', (event, requestId: unknown, ok: unknown) => {

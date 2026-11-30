@@ -205,28 +205,18 @@ export function WorkflowStage({ model }: { model: AppModel }) {
           filter={shotListFilter}
           onFilter={setShotListFilter}
           onPDF={() =>
-            void run(async () => {
-              const file = await window.watercut.exportStoryboardPDF(
-                project.directory,
-                {
-                  landscape: true,
-                  checklist: true,
-                  filter: shotListFilter,
-                },
-              );
-              if (file) void window.watercut.showInFolder(file);
-              return file;
-            })
+            void run(() =>
+              window.watercut.exportStoryboardPDF(project.directory, {
+                landscape: true,
+                checklist: true,
+                filter: shotListFilter,
+              }),
+            )
           }
           onExport={() =>
-            void run(async () => {
-              const file = await window.watercut.exportShotList(
-                project.directory,
-                shotListFilter,
-              );
-              if (file) void window.watercut.showInFolder(file);
-              return file;
-            })
+            void run(() =>
+              window.watercut.exportShotList(project.directory, shotListFilter),
+            )
           }
         />
       )}
