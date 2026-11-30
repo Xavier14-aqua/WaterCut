@@ -43,7 +43,7 @@ export function GlobalLibrary({ model }: { model: AppModel }) {
   } = model;
   return (
     mode === 'library' && (
-      <div className="global-library-layout">
+      <div className="global-library-layout" data-has-selection={!!selection}>
         <main className="library-main">
           <div className="section-heading library-top-header">
             <div>

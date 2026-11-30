@@ -25,7 +25,7 @@ export function StudioWorkspace({ model }: { model: AppModel }) {
   const activeProject = mode === 'project' && project;
   return (
     activeProject && (
-      <div className="workspace">
+      <div className="workspace" data-has-selection={!!selection}>
         <ResourceSidebar model={model} />
         <WorkflowStage model={model} />
         <UIErrorBoundary

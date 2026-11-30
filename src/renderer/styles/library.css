@@ -4,6 +4,12 @@
   flex: 1;
   min-height: 0;
 }
+.global-library-layout[data-has-selection='false'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.global-library-layout[data-has-selection='false'] > .inspector-empty {
+  display: none;
+}
 .library-main {
   overflow: auto;
   padding: 24px 28px;
@@ -275,6 +281,13 @@
   flex-wrap: wrap;
   padding: 5px 10px 10px;
   font-size: 12px;
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+}
+.resource-card:hover .card-actions,
+.resource-card:focus-within .card-actions,
+.resource-card.selected .card-actions {
+  opacity: 1;
 }
 .card-actions label {
   display: flex;

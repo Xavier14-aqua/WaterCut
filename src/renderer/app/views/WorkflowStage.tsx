@@ -9,6 +9,7 @@ import { BlueprintArt } from '../../ui/BlueprintArt';
 export function WorkflowStage({ model }: { model: AppModel }) {
   const {
     busy,
+    changeView,
     dropResource,
     duration,
     patchBlock,
@@ -20,7 +21,9 @@ export function WorkflowStage({ model }: { model: AppModel }) {
     select,
     selectedIdeas,
     selection,
+    setEditor,
     setMessage,
+    setResourceScope,
     setSelectedIdeas,
     setShotListFilter,
     shotListFilter,
@@ -39,17 +42,60 @@ export function WorkflowStage({ model }: { model: AppModel }) {
               </p>
               <h1>先让想法连起来</h1>
             </div>
-            <button
-              className="secondary"
-              disabled={busy || !selectedIdeas.length}
-              onClick={prepareOrder}
-            >
-              所选 {selectedIdeas.length} 张 → 分镜
-            </button>
+            <div className="toolbar">
+              <button
+                className="secondary"
+                disabled={busy || !selectedIdeas.length}
+                onClick={prepareOrder}
+              >
+                所选 {selectedIdeas.length} 张 → 分镜
+              </button>
+              <button
+                type="button"
+                className="quiet"
+                disabled={busy}
+                onClick={() => void changeView('script')}
+              >
+                下一步：写脚本 →
+              </button>
+            </div>
           </div>
           <p className="muted">
             框选或 Ctrl 多选。从资源栏拖入卡片；从连接点拉线，写下衔接想法。
           </p>
+          {!project.ideas.length && (
+            <div className="onboarding-banner">
+              <strong>第一步：先把零散想法放到白板上</strong>
+              <span>
+                可以从左侧新建一张项目灵感，或从全局总库把平时攒下的卡片拖进来。
+              </span>
+              <div className="toolbar">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setEditor('project')}
+                >
+                  + 新建第一张灵感
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => setResourceScope('library')}
+                >
+                  从全局总库挑选
+                </button>
+                <button
+                  type="button"
+                  className="quiet"
+                  disabled={busy}
+                  onClick={() => void changeView('script')}
+                >
+                  跳过白板，直接写脚本 →
+                </button>
+              </div>
+            </div>
+          )}
           <IdeaBoard
             project={project}
             busy={busy}
@@ -171,6 +217,7 @@ export function WorkflowStage({ model }: { model: AppModel }) {
               window.watercut.deleteScriptBlock(project.directory, id),
             )
           }
+          onNextStage={() => void changeView('storyboard')}
         />
       )}
       {(view === 'storyboard' || view === 'checklist') && (
@@ -181,6 +228,8 @@ export function WorkflowStage({ model }: { model: AppModel }) {
           busy={busy}
           selected={selection?.kind === 'shot' ? selection.id : undefined}
           onSelect={(id) => select('project', 'shot', id)}
+          onNextStage={() => void changeView('preview')}
+          onGoScript={() => void changeView('script')}
           onAdd={() =>
             void run(() =>
               window.watercut.addShot(project.directory, {

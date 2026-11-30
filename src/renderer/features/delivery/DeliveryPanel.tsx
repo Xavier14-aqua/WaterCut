@@ -39,6 +39,9 @@ export function DeliveryPanel({
     ),
     [aspect, setAspect] = useState(
       `${project.timelineSettings.width}x${project.timelineSettings.height}`,
+    ),
+    [tab, setTab] = useState<'all' | 'jianying' | 'pdf' | 'backup' | 'probe'>(
+      'all',
     );
   function load() {
     void window.watercut
@@ -63,6 +66,26 @@ export function DeliveryPanel({
             关闭
           </button>
         </div>
+        <div className="segmented delivery-tabs" aria-label="交付功能分类">
+          {(
+            [
+              ['all', '全部视图'],
+              ['jianying', '剪映草稿交接'],
+              ['pdf', 'PDF 分镜与清单'],
+              ['backup', '快照与项目包'],
+              ['probe', '素材检查'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={tab === id ? 'active' : ''}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {busy && (
           <div className="delivery-task" role="status">
             <span>正在处理，完成前请稍候。</span>
@@ -74,7 +97,10 @@ export function DeliveryPanel({
             </button>
           </div>
         )}
-        <section className="delivery-section">
+        <section
+          className="delivery-section"
+          hidden={tab !== 'all' && tab !== 'backup'}
+        >
           <h3>版本快照</h3>
           <p className="muted">
             记录当前的脚本、分镜、白板和素材关联。恢复前自动保留当前状态。快照需要原件，完整迁移请导出项目包。
@@ -166,7 +192,10 @@ export function DeliveryPanel({
             ))}
           </div>
         </section>
-        <section className="delivery-section">
+        <section
+          className="delivery-section"
+          hidden={tab !== 'all' && tab !== 'backup'}
+        >
           <h3>独立项目包</h3>
           <p className="muted">
             包含本项目的全局引用、候选素材和灵感附件。导入时创建独立副本，不会覆盖原项目。
@@ -252,7 +281,10 @@ export function DeliveryPanel({
             </div>
           )}
         </section>
-        <section className="delivery-section">
+        <section
+          className="delivery-section"
+          hidden={tab !== 'all' && tab !== 'pdf'}
+        >
           <h3>分镜 / 待拍清单 PDF</h3>
           <p className="muted">
             A4 表格，包含主画面、镜号、画面描述、动作 /
@@ -310,7 +342,10 @@ export function DeliveryPanel({
             </div>
           )}
         </section>
-        <section className="delivery-section">
+        <section
+          className="delivery-section"
+          hidden={tab !== 'all' && tab !== 'jianying'}
+        >
           <h3>剪映专业版草稿交接</h3>
           <p className="muted">
             复制所用原件，生成单视频轨和 BGM 轨。已在剪映专业版{' '}
@@ -422,7 +457,10 @@ export function DeliveryPanel({
             </div>
           )}
         </section>
-        <section className="delivery-section">
+        <section
+          className="delivery-section"
+          hidden={tab !== 'all' && tab !== 'probe'}
+        >
           <h3>素材检查</h3>
           <p className="muted">
             {missing.length} 份原件缺失；{unknown.length}{' '}

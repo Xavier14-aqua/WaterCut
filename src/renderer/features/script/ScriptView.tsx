@@ -26,6 +26,7 @@ export function ScriptView({
   onSection,
   onParagraph,
   onReorder,
+  onNextStage,
 }: {
   project: Project;
   busy: boolean;
@@ -39,6 +40,7 @@ export function ScriptView({
   onSection: (beforeId?: string) => void;
   onParagraph: (sectionId: string | null) => void;
   onReorder: (ids: string[]) => void;
+  onNextStage?: () => void;
 }) {
   const [mode, setMode] = useState<'document' | 'columns'>('document'),
     [dragging, setDragging] = useState<string | null>(null),
@@ -162,10 +164,36 @@ export function ScriptView({
         >
           正文转为镜头
         </button>
+        {project.shots.length > 0 && onNextStage && (
+          <button
+            type="button"
+            className="quiet next-stage-link"
+            disabled={busy}
+            onClick={onNextStage}
+          >
+            下一步：去分镜配画面 ({project.shots.length}) →
+          </button>
+        )}
       </div>
       {!sections.length && (
         <div className="empty-state">
-          创建一个标题，或先写一段旁白，再补充章节。
+          <p>创建一个标题，或先写一段旁白，再补充章节。</p>
+          <div
+            className="toolbar"
+            style={{ justifyContent: 'center', marginTop: 10 }}
+          >
+            <button type="button" disabled={busy} onClick={() => onAdd('body')}>
+              + 写第一段正文
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => onSection()}
+            >
+              + 创建章节标题
+            </button>
+          </div>
         </div>
       )}
       <div

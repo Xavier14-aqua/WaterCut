@@ -33,6 +33,8 @@ export function StoryboardView({
   filter = { onlyGaps: true },
   onFilter,
   onPDF,
+  onNextStage,
+  onGoScript,
 }: {
   project: Project;
   busy: boolean;
@@ -49,6 +51,8 @@ export function StoryboardView({
   filter?: ShotListFilter;
   onFilter?: (filter: ShotListFilter) => void;
   onPDF?: () => void;
+  onNextStage?: () => void;
+  onGoScript?: () => void;
 }) {
   const [mode, setMode] = useState('board');
   const bindingsByShot = useMemo(
@@ -198,15 +202,47 @@ export function StoryboardView({
             + 镜头
           </button>
           <small className="muted">
-            从资源栏拖入素材作为候选；在检查器中指定主画面。
+            从左侧资源栏拖入图片/视频设为画面，或直接拖动镜头卡片调整顺序。
           </small>
+          {project.shots.length > 0 && onNextStage && (
+            <button
+              type="button"
+              className="quiet next-stage-link"
+              disabled={busy}
+              onClick={onNextStage}
+            >
+              下一步：去粗剪看全片 →
+            </button>
+          )}
         </div>
       )}
       {!rows.length && (
         <div className="empty-state">
-          {checklist
-            ? '当前没有待拍或缺少主画面的镜头。'
-            : '从白板转入一组卡片，或手工添加镜头。'}
+          <p>
+            {checklist
+              ? '当前没有待拍或缺少主画面的镜头。'
+              : '从白板或脚本转入镜头，或手工添加第一个镜头。'}
+          </p>
+          {!checklist && (
+            <div
+              className="toolbar"
+              style={{ justifyContent: 'center', marginTop: 10 }}
+            >
+              <button type="button" disabled={busy} onClick={onAdd}>
+                + 添加第一个镜头
+              </button>
+              {onGoScript && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={onGoScript}
+                >
+                  ← 去脚本写正文转镜头
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
       {groups.map((group) => (

@@ -68,29 +68,6 @@ export function ShotInspector({
           }
         />
       </label>
-      <div className="form-grid">
-        {(
-          [
-            ['scene', '场景'],
-            ['timeOfDay', '昼夜'],
-            ['shotSize', '景别'],
-            ['movement', '运镜'],
-          ] as const
-        ).map(([key, label]) => (
-          <label key={key}>
-            {label}
-            <input
-              disabled={busy}
-              value={shot[key]}
-              onChange={(e) =>
-                onPatchMeta(shot, {
-                  [key]: e.target.value,
-                })
-              }
-            />
-          </label>
-        ))}
-      </div>
       <label>
         创作 / 拍摄状态
         <select
@@ -109,33 +86,78 @@ export function ShotInspector({
           ))}
         </select>
       </label>
-      <label>
-        关键道具
-        <input
-          aria-label="镜头道具"
-          value={shot.props}
-          maxLength={500}
-          disabled={busy}
-          onChange={(e) => onPatchMeta(shot, { props: e.target.value })}
-        />
-      </label>
-      <label>
-        拍摄准备
-        <select
-          aria-label="拍摄准备状态"
-          disabled={busy}
-          value={shot.productionState}
-          onChange={(e) =>
-            onPatchMeta(shot, {
-              productionState: e.target.value as Shot['productionState'],
-            })
-          }
-        >
-          <option value="planned">计划中</option>
-          <option value="filmed">已拍 / 已备齐</option>
-          <option value="pickup">需要补拍</option>
-        </select>
-      </label>
+      <details
+        className="inspector-drawer"
+        open={
+          !!(
+            shot.scene ||
+            shot.timeOfDay ||
+            shot.shotSize ||
+            shot.movement ||
+            shot.props ||
+            shot.productionState !== 'planned'
+          )
+        }
+      >
+        <summary>
+          场记与拍摄参数
+          <small>
+            {[shot.scene, shot.shotSize, shot.movement, shot.props]
+              .filter(Boolean)
+              .join(' · ') || '可选'}
+          </small>
+        </summary>
+        <div className="form-grid">
+          {(
+            [
+              ['scene', '场景'],
+              ['timeOfDay', '昼夜'],
+              ['shotSize', '景别'],
+              ['movement', '运镜'],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key}>
+              {label}
+              <input
+                disabled={busy}
+                value={shot[key]}
+                onChange={(e) =>
+                  onPatchMeta(shot, {
+                    [key]: e.target.value,
+                  })
+                }
+              />
+            </label>
+          ))}
+        </div>
+        <label>
+          关键道具
+          <input
+            aria-label="镜头道具"
+            value={shot.props}
+            maxLength={500}
+            disabled={busy}
+            onChange={(e) => onPatchMeta(shot, { props: e.target.value })}
+          />
+        </label>
+        <label>
+          拍摄准备
+          <select
+            aria-label="拍摄准备状态"
+            disabled={busy}
+            value={shot.productionState}
+            onChange={(e) =>
+              onPatchMeta(shot, {
+                productionState: e.target.value as Shot['productionState'],
+              })
+            }
+          >
+            <option value="planned">计划中</option>
+            <option value="filmed">已拍 / 已备齐</option>
+            <option value="pickup">需要补拍</option>
+          </select>
+        </label>
+      </details>
       <label>
         添加候选画面
         <select
@@ -357,91 +379,107 @@ export function ShotInspector({
         </select>
       </label>
       <small className="muted">参考音频可单独听，不参与连续粗剪混音。</small>
-      <label className="checkbox-label">
-        <input
-          type="checkbox"
-          checked={shot.needsReview}
-          onChange={(e) =>
-            onPatchMeta(shot, {
-              needsReview: e.target.checked,
-            })
-          }
-        />
-        待优化标记
-      </label>
-      <label>
-        优化备注
-        <textarea
-          value={shot.reviewNote}
-          onChange={(e) =>
-            onPatchMeta(shot, {
-              reviewNote: e.target.value,
-            })
-          }
-        />
-      </label>
-      <h3>灵感来源</h3>
-      <label>
-        添加项目灵感
-        <select
-          aria-label="添加灵感来源"
-          value=""
-          disabled={busy}
-          onChange={(e) => {
-            const ideaId = e.currentTarget.value;
-            if (ideaId)
-              void onRun(() =>
-                window.watercut.addShotSource(
-                  project.directory,
-                  shot.id,
-                  ideaId,
-                ),
-              );
-          }}
-        >
-          <option value="">选择灵感卡片…</option>
-          {project.ideas
-            .filter(
-              (i) =>
-                !project.shotSources.some(
-                  (s) => s.shotId === shot.id && s.ideaId === i.id,
-                ),
-            )
-            .map((i) => (
-              <option key={i.id} value={i.id}>
-                {kindLabel[i.kind]} · {i.text.slice(0, 80)}
-              </option>
-            ))}
-        </select>
-      </label>
-      <small className="muted">
-        从项目灵感中选择；需要时可先从总库引用卡片。
-      </small>
-      {project.shotSources
-        .filter((s) => s.shotId === shot.id)
-        .map((s, i) => (
-          <div className="source-panel" key={s.id ?? i}>
-            <p>{s.excerpt}</p>
-            {!s.ideaId && <small>原项目卡片已移除，保留来源摘录</small>}
-            {s.id && (
-              <button
-                className="quiet"
-                disabled={busy}
-                onClick={() =>
-                  void onRun(() =>
-                    window.watercut.removeShotSource(
-                      project.directory,
-                      shot.id,
-                      s.id!,
-                    ),
-                  )
-                }
-              >
-                移除来源
-              </button>
-            )}
-          </div>
-        ))}
+      <details
+        className="inspector-drawer"
+        open={
+          shot.needsReview ||
+          !!shot.reviewNote ||
+          project.shotSources.some((s) => s.shotId === shot.id)
+        }
+      >
+        <summary>
+          优化标注与灵感来源
+          <small>
+            {project.shotSources.filter((s) => s.shotId === shot.id).length}{' '}
+            条来源{shot.needsReview ? ' · ⚑ 待优化' : ''}
+          </small>
+        </summary>
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            checked={shot.needsReview}
+            onChange={(e) =>
+              onPatchMeta(shot, {
+                needsReview: e.target.checked,
+              })
+            }
+          />
+          待优化标记
+        </label>
+        <label>
+          优化备注
+          <textarea
+            value={shot.reviewNote}
+            onChange={(e) =>
+              onPatchMeta(shot, {
+                reviewNote: e.target.value,
+              })
+            }
+          />
+        </label>
+        <h3>灵感来源</h3>
+        <label>
+          添加项目灵感
+          <select
+            aria-label="添加灵感来源"
+            value=""
+            disabled={busy}
+            onChange={(e) => {
+              const ideaId = e.currentTarget.value;
+              if (ideaId)
+                void onRun(() =>
+                  window.watercut.addShotSource(
+                    project.directory,
+                    shot.id,
+                    ideaId,
+                  ),
+                );
+            }}
+          >
+            <option value="">选择灵感卡片…</option>
+            {project.ideas
+              .filter(
+                (i) =>
+                  !project.shotSources.some(
+                    (s) => s.shotId === shot.id && s.ideaId === i.id,
+                  ),
+              )
+              .map((i) => (
+                <option key={i.id} value={i.id}>
+                  {kindLabel[i.kind]} · {i.text.slice(0, 80)}
+                </option>
+              ))}
+          </select>
+        </label>
+        <small className="muted">
+          从项目灵感中选择；需要时可先从总库引用卡片。
+        </small>
+        {project.shotSources
+          .filter((s) => s.shotId === shot.id)
+          .map((s, i) => (
+            <div className="source-panel" key={s.id ?? i}>
+              <p>{s.excerpt}</p>
+              {!s.ideaId && <small>原项目卡片已移除，保留来源摘录</small>}
+              {s.id && (
+                <button
+                  className="quiet"
+                  disabled={busy}
+                  onClick={() =>
+                    void onRun(() =>
+                      window.watercut.removeShotSource(
+                        project.directory,
+                        shot.id,
+                        s.id!,
+                      ),
+                    )
+                  }
+                >
+                  移除来源
+                </button>
+              )}
+            </div>
+          ))}
+      </details>
     </>
   );
 }

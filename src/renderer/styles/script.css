@@ -40,6 +40,14 @@
   align-items: center;
   gap: 3px;
   flex-wrap: wrap;
+  opacity: 0.25;
+  transition: opacity 0.15s ease;
+}
+.script-section-heading:hover .script-move-actions,
+.script-section-heading:focus-within .script-move-actions,
+.script-block:hover .script-move-actions,
+.script-block:focus-within .script-move-actions {
+  opacity: 1;
 }
 .script-move-actions button {
   min-height: 30px;

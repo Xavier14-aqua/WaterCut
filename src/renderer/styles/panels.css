@@ -10,6 +10,13 @@
   max-height: 90vh;
   overflow: auto;
 }
+.delivery-tabs {
+  margin: 12px 0 6px;
+  max-width: 100%;
+}
+.delivery-section[hidden] {
+  display: none !important;
+}
 .delivery-section {
   padding: 18px 0;
   border-bottom: 1px solid var(--border);
