@@ -24,7 +24,7 @@ import {
   type TagTreeNode,
 } from './memo-tags';
 
-type QuickFilter = 'all' | 'diary' | 'visual' | 'random';
+type QuickFilter = 'all' | 'diary' | 'visual' | 'random' | null;
 
 function TagTreeBranch({
   node,
@@ -115,7 +115,7 @@ export function MemoJournal({
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [activeTag, setActiveTag] = useState<string | null>(null);
-  const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>(null);
   const [search, setSearch] = useState('');
   const [randomSeed, setRandomSeed] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -323,10 +323,16 @@ export function MemoJournal({
     }
   }
 
+  const streamVisible =
+    quickFilter !== null ||
+    selectedDate !== null ||
+    activeTag !== null ||
+    search.trim().length > 0;
+
   const hasFilters =
     !!selectedDate ||
     !!activeTag ||
-    quickFilter !== 'all' ||
+    (quickFilter !== null && quickFilter !== 'all') ||
     search.trim().length > 0;
 
   return (
@@ -362,9 +368,13 @@ export function MemoJournal({
                 : ''
             }
             onClick={() => {
-              setQuickFilter('all');
-              setActiveTag(null);
-              setSelectedDate(null);
+              if (quickFilter === 'all' && !activeTag && !selectedDate) {
+                setQuickFilter(null);
+              } else {
+                setQuickFilter('all');
+                setActiveTag(null);
+                setSelectedDate(null);
+              }
             }}
           >
             <span>全部时间流</span>
@@ -374,7 +384,7 @@ export function MemoJournal({
             type="button"
             className={quickFilter === 'diary' ? 'active' : ''}
             onClick={() =>
-              setQuickFilter((prev) => (prev === 'diary' ? 'all' : 'diary'))
+              setQuickFilter((prev) => (prev === 'diary' ? null : 'diary'))
             }
           >
             <span>日记与随笔</span>
@@ -383,7 +393,7 @@ export function MemoJournal({
             type="button"
             className={quickFilter === 'visual' ? 'active' : ''}
             onClick={() =>
-              setQuickFilter((prev) => (prev === 'visual' ? 'all' : 'visual'))
+              setQuickFilter((prev) => (prev === 'visual' ? null : 'visual'))
             }
           >
             <span>画面与情绪</span>
@@ -442,56 +452,60 @@ export function MemoJournal({
           onNotice={onNotice}
         />
 
-        <div className="journal-toolbar">
-          <input
-            className="search"
-            aria-label="搜索日记与灵感"
-            placeholder="搜索日记正文、标签、地点或备注…"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          {quickFilter === 'random' && (
-            <button
-              type="button"
-              className="secondary compact-btn"
-              onClick={() => setRandomSeed((s) => s + 1)}
-            >
-              换一条回顾
-            </button>
-          )}
-          {hasFilters && (
-            <div className="journal-active-filters">
-              {selectedDate && (
+        {streamVisible && (
+          <>
+            <div className="journal-toolbar">
+              <input
+                className="search"
+                aria-label="搜索日记与灵感"
+                placeholder="搜索正文、标签、地点或备注…"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              {quickFilter === 'random' && (
                 <button
                   type="button"
-                  className="filter-pill"
-                  onClick={() => setSelectedDate(null)}
+                  className="secondary compact-btn"
+                  onClick={() => setRandomSeed((s) => s + 1)}
                 >
-                  日期：{selectedDate} ×
+                  换一条回顾
                 </button>
               )}
-              {activeTag && (
-                <button
-                  type="button"
-                  className="filter-pill"
-                  onClick={() => setActiveTag(null)}
-                >
-                  #{activeTag} ×
-                </button>
-              )}
-              {quickFilter !== 'all' && (
-                <button
-                  type="button"
-                  className="filter-pill"
-                  onClick={() => setQuickFilter('all')}
-                >
-                  {quickFilter === 'diary'
-                    ? '仅看日记'
-                    : quickFilter === 'visual'
-                      ? '画面与情绪'
-                      : '随机漫步'}{' '}
-                  ×
-                </button>
+              {hasFilters && (
+                <div className="journal-active-filters">
+                  {selectedDate && (
+                    <button
+                      type="button"
+                      className="filter-pill"
+                      onClick={() => setSelectedDate(null)}
+                    >
+                      日期：{selectedDate} ×
+                    </button>
+                  )}
+                  {activeTag && (
+                    <button
+                      type="button"
+                      className="filter-pill"
+                      onClick={() => setActiveTag(null)}
+                    >
+                      #{activeTag} ×
+                    </button>
+                  )}
+                  {quickFilter !== null && quickFilter !== 'all' && (
+                    <button
+                      type="button"
+                      className="filter-pill"
+                      onClick={() => setQuickFilter('all')}
+                    >
+                      {quickFilter === 'diary'
+                        ? '仅看日记'
+                        : quickFilter === 'visual'
+                          ? '画面与情绪'
+                          : '随机漫步'}{' '}
+                      ×
+                    </button>
+                  )}
+                </div>
               )}
               <button
                 type="button"
@@ -499,392 +513,398 @@ export function MemoJournal({
                 onClick={() => {
                   setSelectedDate(null);
                   setActiveTag(null);
-                  setQuickFilter('all');
+                  setQuickFilter(null);
                   setSearch('');
                 }}
               >
-                显示全部
+                收起列表
               </button>
             </div>
-          )}
-        </div>
 
-        {selected.length > 0 && (
-          <div className="journal-incubate-bar">
-            <span>已选 {selected.length} 条记录</span>
-            <input
-              aria-label="新视频项目名称"
-              placeholder="输入新视频项目名称…"
-              value={projectName}
-              onChange={(event) => onProjectNameChange(event.target.value)}
-            />
-            <button
-              type="button"
-              className="primary-cta compact-btn"
-              disabled={busy}
-              onClick={onIncubate}
-            >
-              孵化为视频项目
-            </button>
-            <button type="button" className="quiet" onClick={onClearSelect}>
-              取消勾选
-            </button>
-          </div>
-        )}
+            {selected.length > 0 && (
+              <div className="journal-incubate-bar">
+                <span>已选 {selected.length} 条记录</span>
+                <input
+                  aria-label="新视频项目名称"
+                  placeholder="输入新视频项目名称…"
+                  value={projectName}
+                  onChange={(event) => onProjectNameChange(event.target.value)}
+                />
+                <button
+                  type="button"
+                  className="primary-cta compact-btn"
+                  disabled={busy}
+                  onClick={onIncubate}
+                >
+                  孵化为视频项目
+                </button>
+                <button type="button" className="quiet" onClick={onClearSelect}>
+                  取消勾选
+                </button>
+              </div>
+            )}
 
-        {groupedDays.length === 0 ? (
-          <div className="empty-state journal-empty">
-            {hasFilters ? (
-              <>
-                <p>没有找到符合当前日期或标签筛选的记录。</p>
+            {groupedDays.length === 0 ? (
+              <div className="empty-state journal-empty">
+                {hasFilters ? (
+                  <>
+                    <p>没有找到符合当前日期或标签筛选的记录。</p>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => {
+                        setSelectedDate(null);
+                        setActiveTag(null);
+                        setQuickFilter('all');
+                        setSearch('');
+                      }}
+                    >
+                      查看全部时间流
+                    </button>
+                  </>
+                ) : (
+                  <p>
+                    在上方输入框写下今天的第一条日记或画面闪念吧。平时随手记，创作时直接勾选孵化为分镜项目。
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="journal-timeline">
+                {groupedDays.map((group) => (
+                  <section key={group.dateKey} className="journal-day-group">
+                    <header className="journal-day-header">
+                      <h2>{group.heading.title}</h2>
+                      <span className="muted">{group.heading.subtitle}</span>
+                      <small>{group.items.length} 条</small>
+                    </header>
+                    <div className="journal-day-cards">
+                      {group.items.map((idea) => {
+                        const isChecked = selected.includes(idea.id);
+                        const isEditing = editingId === idea.id;
+                        const inlineTags = new Set(
+                          extractInlineTags(idea.text),
+                        );
+                        const extraTags = allIdeaTags(idea).filter(
+                          (t) => !inlineTags.has(t),
+                        );
+                        const parsedLines = parseMemoLines(idea.text);
+
+                        return (
+                          <article
+                            key={idea.id}
+                            className={`memo-card ${isChecked ? 'selected' : ''}`}
+                            draggable={!isEditing}
+                            onDragStart={(event) =>
+                              startResourceDrag(event, {
+                                scope: 'library',
+                                scopeId: libraryId,
+                                kind: 'idea',
+                                id: idea.id,
+                              })
+                            }
+                          >
+                            <div className="memo-card-top">
+                              <label className="memo-select-box">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  aria-label="勾选此记录用于孵化项目"
+                                  onChange={() => onToggleSelect(idea.id)}
+                                />
+                                <time>
+                                  {formatTimeClock(
+                                    idea.occurredAt ?? idea.recordedAt,
+                                  )}
+                                </time>
+                              </label>
+                              {idea.kind !== 'note' && (
+                                <span className="kind-label">
+                                  {kindLabel[idea.kind]}
+                                </span>
+                              )}
+                              {(idea.payload.location ||
+                                idea.payload.timeOfDay ||
+                                idea.payload.weather) && (
+                                <span className="memo-scene-meta">
+                                  {[
+                                    idea.payload.location,
+                                    idea.payload.timeOfDay,
+                                    idea.payload.weather,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </span>
+                              )}
+                              <div className="memo-card-actions">
+                                <button
+                                  type="button"
+                                  className="quiet"
+                                  onClick={() => startInlineEdit(idea)}
+                                >
+                                  编辑
+                                </button>
+                                <button
+                                  type="button"
+                                  className="quiet"
+                                  onClick={() => onPick('idea', idea.id)}
+                                >
+                                  详情与回响
+                                </button>
+                                {hasActiveProject && onAddToProject && (
+                                  <button
+                                    type="button"
+                                    className="quiet"
+                                    onClick={() => onAddToProject(idea.id)}
+                                  >
+                                    送入项目
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="quiet"
+                                  onClick={() =>
+                                    void onRun(async () => {
+                                      await window.watercut.hideLibraryItem(
+                                        'idea',
+                                        idea.id,
+                                        true,
+                                      );
+                                      return true;
+                                    })
+                                  }
+                                >
+                                  归档
+                                </button>
+                              </div>
+                            </div>
+
+                            {idea.payload.colors.length > 0 && (
+                              <div className="memo-palette">
+                                {idea.payload.colors.map((hex) => (
+                                  <i
+                                    key={hex}
+                                    style={{ background: hex }}
+                                    title={hex}
+                                  />
+                                ))}
+                              </div>
+                            )}
+
+                            {isEditing ? (
+                              <div className="memo-inline-editor">
+                                <textarea
+                                  ref={(el) => {
+                                    if (!el) return;
+                                    el.style.height = 'auto';
+                                    el.style.height = `${Math.max(96, el.scrollHeight)}px`;
+                                  }}
+                                  rows={4}
+                                  aria-label="编辑记录正文"
+                                  value={editDraft}
+                                  onChange={(event) =>
+                                    setEditDraft(event.target.value)
+                                  }
+                                  onKeyDown={(event) => {
+                                    if (
+                                      (event.ctrlKey || event.metaKey) &&
+                                      event.key === 'Enter'
+                                    ) {
+                                      event.preventDefault();
+                                      void saveInlineEdit(idea);
+                                    } else if (event.key === 'Escape') {
+                                      setEditingId(null);
+                                    }
+                                  }}
+                                />
+                                <div className="memo-inline-editor-bar">
+                                  <input
+                                    aria-label="补充标签"
+                                    placeholder="补充标签（逗号分隔）"
+                                    value={editTags}
+                                    onChange={(event) =>
+                                      setEditTags(event.target.value)
+                                    }
+                                  />
+                                  <input
+                                    type="date"
+                                    aria-label="修改记录日期"
+                                    value={editDate}
+                                    onChange={(event) =>
+                                      setEditDate(event.target.value)
+                                    }
+                                  />
+                                  <button
+                                    type="button"
+                                    className="quiet"
+                                    onClick={() => setEditingId(null)}
+                                  >
+                                    取消
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="primary-cta compact-btn"
+                                    onClick={() => void saveInlineEdit(idea)}
+                                  >
+                                    保存
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div
+                                className="memo-card-content"
+                                onDoubleClick={() => startInlineEdit(idea)}
+                              >
+                                {parsedLines.map((line) => (
+                                  <p
+                                    key={line.lineIndex}
+                                    className={
+                                      line.task
+                                        ? `memo-task-line ${line.task.checked ? 'done' : ''}`
+                                        : 'memo-line'
+                                    }
+                                  >
+                                    {line.task && (
+                                      <input
+                                        type="checkbox"
+                                        checked={line.task.checked}
+                                        aria-label="切换待办状态"
+                                        onChange={() =>
+                                          void handleToggleTask(
+                                            idea,
+                                            line.lineIndex,
+                                          )
+                                        }
+                                      />
+                                    )}
+                                    <span>
+                                      {line.segments.map((seg, idx) =>
+                                        seg.kind === 'tag' ? (
+                                          <button
+                                            key={idx}
+                                            type="button"
+                                            className="inline-tag"
+                                            onClick={() =>
+                                              setActiveTag(
+                                                activeTag === seg.tag
+                                                  ? null
+                                                  : seg.tag,
+                                              )
+                                            }
+                                          >
+                                            {seg.raw}
+                                          </button>
+                                        ) : (
+                                          <span key={idx}>{seg.value}</span>
+                                        ),
+                                      )}
+                                    </span>
+                                  </p>
+                                ))}
+                                {idea.notes && (
+                                  <blockquote className="memo-notes">
+                                    {idea.notes}
+                                  </blockquote>
+                                )}
+                              </div>
+                            )}
+
+                            {idea.media.length > 0 && libraryId && (
+                              <div className="memo-media-grid">
+                                {idea.media.map((item) => {
+                                  const asset = assetLookup.get(item.assetId);
+                                  if (item.role === 'image') {
+                                    return (
+                                      <img
+                                        key={`${item.assetId}-${item.position}`}
+                                        loading="lazy"
+                                        src={mediaUrl(libraryId, item.assetId)}
+                                        alt={asset?.name ?? '灵感配图'}
+                                        onClick={() =>
+                                          onPick('asset', item.assetId)
+                                        }
+                                      />
+                                    );
+                                  }
+                                  if (item.role === 'video') {
+                                    return (
+                                      <video
+                                        key={`${item.assetId}-${item.position}`}
+                                        controls
+                                        preload="metadata"
+                                        poster={
+                                          asset?.thumbnail
+                                            ? mediaUrl(
+                                                libraryId,
+                                                item.assetId,
+                                                true,
+                                              )
+                                            : undefined
+                                        }
+                                        src={mediaUrl(libraryId, item.assetId)}
+                                      />
+                                    );
+                                  }
+                                  return (
+                                    <div
+                                      key={`${item.assetId}-${item.position}`}
+                                      className="memo-audio-box"
+                                    >
+                                      <span>
+                                        {asset?.name ?? '语音/音效记录'}
+                                      </span>
+                                      <audio
+                                        controls
+                                        preload="metadata"
+                                        src={mediaUrl(libraryId, item.assetId)}
+                                      />
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {extraTags.length > 0 && (
+                              <div className="memo-extra-tags">
+                                {extraTags.map((tag) => (
+                                  <button
+                                    key={tag}
+                                    type="button"
+                                    className="tag-pill"
+                                    onClick={() =>
+                                      setActiveTag(
+                                        activeTag === tag ? null : tag,
+                                      )
+                                    }
+                                  >
+                                    #{tag}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+
+            {allIdeas.length < totalIdeas && (
+              <div className="journal-load-more">
                 <button
                   type="button"
                   className="secondary"
-                  onClick={() => {
-                    setSelectedDate(null);
-                    setActiveTag(null);
-                    setQuickFilter('all');
-                    setSearch('');
-                  }}
+                  disabled={loadingMore}
+                  onClick={() => void handleLoadMore()}
                 >
-                  查看全部时间流
+                  {loadingMore
+                    ? '正在加载…'
+                    : `加载更早的记录（已显示 ${allIdeas.length} / ${totalIdeas}）`}
                 </button>
-              </>
-            ) : (
-              <p>
-                在上方输入框写下今天的第一条日记或画面闪念吧。平时随手记，创作时直接勾选孵化为分镜项目。
-              </p>
+              </div>
             )}
-          </div>
-        ) : (
-          <div className="journal-timeline">
-            {groupedDays.map((group) => (
-              <section key={group.dateKey} className="journal-day-group">
-                <header className="journal-day-header">
-                  <h2>{group.heading.title}</h2>
-                  <span className="muted">{group.heading.subtitle}</span>
-                  <small>{group.items.length} 条</small>
-                </header>
-                <div className="journal-day-cards">
-                  {group.items.map((idea) => {
-                    const isChecked = selected.includes(idea.id);
-                    const isEditing = editingId === idea.id;
-                    const inlineTags = new Set(extractInlineTags(idea.text));
-                    const extraTags = allIdeaTags(idea).filter(
-                      (t) => !inlineTags.has(t),
-                    );
-                    const parsedLines = parseMemoLines(idea.text);
-
-                    return (
-                      <article
-                        key={idea.id}
-                        className={`memo-card ${isChecked ? 'selected' : ''}`}
-                        draggable={!isEditing}
-                        onDragStart={(event) =>
-                          startResourceDrag(event, {
-                            scope: 'library',
-                            scopeId: libraryId,
-                            kind: 'idea',
-                            id: idea.id,
-                          })
-                        }
-                      >
-                        <div className="memo-card-top">
-                          <label className="memo-select-box">
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              aria-label="勾选此记录用于孵化项目"
-                              onChange={() => onToggleSelect(idea.id)}
-                            />
-                            <time>
-                              {formatTimeClock(
-                                idea.occurredAt ?? idea.recordedAt,
-                              )}
-                            </time>
-                          </label>
-                          {idea.kind !== 'note' && (
-                            <span className="kind-label">
-                              {kindLabel[idea.kind]}
-                            </span>
-                          )}
-                          {(idea.payload.location ||
-                            idea.payload.timeOfDay ||
-                            idea.payload.weather) && (
-                            <span className="memo-scene-meta">
-                              {[
-                                idea.payload.location,
-                                idea.payload.timeOfDay,
-                                idea.payload.weather,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                          )}
-                          <div className="memo-card-actions">
-                            <button
-                              type="button"
-                              className="quiet"
-                              onClick={() => startInlineEdit(idea)}
-                            >
-                              编辑
-                            </button>
-                            <button
-                              type="button"
-                              className="quiet"
-                              onClick={() => onPick('idea', idea.id)}
-                            >
-                              详情与回响
-                            </button>
-                            {hasActiveProject && onAddToProject && (
-                              <button
-                                type="button"
-                                className="quiet"
-                                onClick={() => onAddToProject(idea.id)}
-                              >
-                                送入项目
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="quiet"
-                              onClick={() =>
-                                void onRun(async () => {
-                                  await window.watercut.hideLibraryItem(
-                                    'idea',
-                                    idea.id,
-                                    true,
-                                  );
-                                  return true;
-                                })
-                              }
-                            >
-                              归档
-                            </button>
-                          </div>
-                        </div>
-
-                        {idea.payload.colors.length > 0 && (
-                          <div className="memo-palette">
-                            {idea.payload.colors.map((hex) => (
-                              <i
-                                key={hex}
-                                style={{ background: hex }}
-                                title={hex}
-                              />
-                            ))}
-                          </div>
-                        )}
-
-                        {isEditing ? (
-                          <div className="memo-inline-editor">
-                            <textarea
-                              ref={(el) => {
-                                if (!el) return;
-                                el.style.height = 'auto';
-                                el.style.height = `${Math.max(96, el.scrollHeight)}px`;
-                              }}
-                              rows={4}
-                              aria-label="编辑记录正文"
-                              value={editDraft}
-                              onChange={(event) =>
-                                setEditDraft(event.target.value)
-                              }
-                              onKeyDown={(event) => {
-                                if (
-                                  (event.ctrlKey || event.metaKey) &&
-                                  event.key === 'Enter'
-                                ) {
-                                  event.preventDefault();
-                                  void saveInlineEdit(idea);
-                                } else if (event.key === 'Escape') {
-                                  setEditingId(null);
-                                }
-                              }}
-                            />
-                            <div className="memo-inline-editor-bar">
-                              <input
-                                aria-label="补充标签"
-                                placeholder="补充标签（逗号分隔）"
-                                value={editTags}
-                                onChange={(event) =>
-                                  setEditTags(event.target.value)
-                                }
-                              />
-                              <input
-                                type="date"
-                                aria-label="修改记录日期"
-                                value={editDate}
-                                onChange={(event) =>
-                                  setEditDate(event.target.value)
-                                }
-                              />
-                              <button
-                                type="button"
-                                className="quiet"
-                                onClick={() => setEditingId(null)}
-                              >
-                                取消
-                              </button>
-                              <button
-                                type="button"
-                                className="primary-cta compact-btn"
-                                onClick={() => void saveInlineEdit(idea)}
-                              >
-                                保存
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div
-                            className="memo-card-content"
-                            onDoubleClick={() => startInlineEdit(idea)}
-                          >
-                            {parsedLines.map((line) => (
-                              <p
-                                key={line.lineIndex}
-                                className={
-                                  line.task
-                                    ? `memo-task-line ${line.task.checked ? 'done' : ''}`
-                                    : 'memo-line'
-                                }
-                              >
-                                {line.task && (
-                                  <input
-                                    type="checkbox"
-                                    checked={line.task.checked}
-                                    aria-label="切换待办状态"
-                                    onChange={() =>
-                                      void handleToggleTask(
-                                        idea,
-                                        line.lineIndex,
-                                      )
-                                    }
-                                  />
-                                )}
-                                <span>
-                                  {line.segments.map((seg, idx) =>
-                                    seg.kind === 'tag' ? (
-                                      <button
-                                        key={idx}
-                                        type="button"
-                                        className="inline-tag"
-                                        onClick={() =>
-                                          setActiveTag(
-                                            activeTag === seg.tag
-                                              ? null
-                                              : seg.tag,
-                                          )
-                                        }
-                                      >
-                                        {seg.raw}
-                                      </button>
-                                    ) : (
-                                      <span key={idx}>{seg.value}</span>
-                                    ),
-                                  )}
-                                </span>
-                              </p>
-                            ))}
-                            {idea.notes && (
-                              <blockquote className="memo-notes">
-                                {idea.notes}
-                              </blockquote>
-                            )}
-                          </div>
-                        )}
-
-                        {idea.media.length > 0 && libraryId && (
-                          <div className="memo-media-grid">
-                            {idea.media.map((item) => {
-                              const asset = assetLookup.get(item.assetId);
-                              if (item.role === 'image') {
-                                return (
-                                  <img
-                                    key={`${item.assetId}-${item.position}`}
-                                    loading="lazy"
-                                    src={mediaUrl(libraryId, item.assetId)}
-                                    alt={asset?.name ?? '灵感配图'}
-                                    onClick={() =>
-                                      onPick('asset', item.assetId)
-                                    }
-                                  />
-                                );
-                              }
-                              if (item.role === 'video') {
-                                return (
-                                  <video
-                                    key={`${item.assetId}-${item.position}`}
-                                    controls
-                                    preload="metadata"
-                                    poster={
-                                      asset?.thumbnail
-                                        ? mediaUrl(
-                                            libraryId,
-                                            item.assetId,
-                                            true,
-                                          )
-                                        : undefined
-                                    }
-                                    src={mediaUrl(libraryId, item.assetId)}
-                                  />
-                                );
-                              }
-                              return (
-                                <div
-                                  key={`${item.assetId}-${item.position}`}
-                                  className="memo-audio-box"
-                                >
-                                  <span>{asset?.name ?? '语音/音效记录'}</span>
-                                  <audio
-                                    controls
-                                    preload="metadata"
-                                    src={mediaUrl(libraryId, item.assetId)}
-                                  />
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {extraTags.length > 0 && (
-                          <div className="memo-extra-tags">
-                            {extraTags.map((tag) => (
-                              <button
-                                key={tag}
-                                type="button"
-                                className="tag-pill"
-                                onClick={() =>
-                                  setActiveTag(activeTag === tag ? null : tag)
-                                }
-                              >
-                                #{tag}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </article>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
-          </div>
-        )}
-
-        {allIdeas.length < totalIdeas && (
-          <div className="journal-load-more">
-            <button
-              type="button"
-              className="secondary"
-              disabled={loadingMore}
-              onClick={() => void handleLoadMore()}
-            >
-              {loadingMore
-                ? '正在加载…'
-                : `加载更早的记录（已显示 ${allIdeas.length} / ${totalIdeas}）`}
-            </button>
-          </div>
+          </>
         )}
       </div>
     </div>
