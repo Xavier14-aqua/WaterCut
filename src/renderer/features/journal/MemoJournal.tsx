@@ -133,7 +133,7 @@ export function MemoJournal({
       .catch((error) => {
         if (active) {
           onNotice(
-            `读取灵感日记失败：${error instanceof Error ? error.message : String(error)}`,
+            `读取随心记失败：${error instanceof Error ? error.message : String(error)}`,
           );
         }
       });
@@ -314,7 +314,7 @@ export function MemoJournal({
         media: idea.media,
       });
       setEditingId(null);
-      onNotice('日记已更新');
+      onNotice('随心记已更新');
       onSaved();
     } catch (error) {
       onNotice(
@@ -679,6 +679,11 @@ export function MemoJournal({
                         {isEditing ? (
                           <div className="memo-inline-editor">
                             <textarea
+                              ref={(el) => {
+                                if (!el) return;
+                                el.style.height = 'auto';
+                                el.style.height = `${Math.max(96, el.scrollHeight)}px`;
+                              }}
                               rows={4}
                               aria-label="编辑记录正文"
                               value={editDraft}

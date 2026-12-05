@@ -37,7 +37,7 @@ export function AppShell({ model }: { model: AppModel }) {
           onClick={() => void changeMode('journal')}
         >
           <Icon name="journal" />
-          <span>日记</span>
+          <span>随心记</span>
         </button>
         <button
           className={mode === 'home' ? 'active' : ''}

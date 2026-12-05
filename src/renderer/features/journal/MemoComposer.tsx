@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   emptyPayload,
   type IdeaInput,
@@ -57,6 +57,16 @@ export function MemoComposer({
   const [dragging, setDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const nextHeight = Math.max(128, Math.min(560, el.scrollHeight));
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > 560 ? 'auto' : 'hidden';
+  }, [text]);
 
   const effectiveDate = customDate || activeDate || todayDateKey();
   const isBackdated = effectiveDate !== todayDateKey();
@@ -226,7 +236,7 @@ export function MemoComposer({
       setLocation('');
       setTimeOfDay('');
       setWeather('');
-      onNotice('已记录到灵感日记');
+      onNotice('已记录到随心记');
       onSaved();
     } catch (error) {
       onNotice(
@@ -243,7 +253,7 @@ export function MemoComposer({
   return (
     <section
       className={`memo-composer ${dragging ? 'dragging' : ''}`}
-      aria-label="快速记录灵感与日记"
+      aria-label="随心记输入框"
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('Files')) {
           event.preventDefault();
@@ -264,9 +274,9 @@ export function MemoComposer({
     >
       <textarea
         ref={textareaRef}
-        rows={3}
-        aria-label="日记与灵感内容"
-        placeholder="写下此刻的想法、日记或分镜灵感… 输入 #日记 或 #灵感/空镜 自动归类，可直接粘贴截图或拖入音视频"
+        rows={4}
+        aria-label="随心记内容"
+        placeholder="随手写下此刻的想法、日常随笔或分镜灵感… 输入 #日记 或 #灵感/空镜 自动归类，可直接粘贴截图或拖入音视频"
         value={text}
         disabled={submitting}
         onChange={(event) => setText(event.target.value)}
@@ -424,10 +434,22 @@ export function MemoComposer({
           </div>
           <label
             className={`memo-date-picker ${isBackdated ? 'backdated' : ''}`}
-            title="选择日记或灵感发生的日期（可补记往日日记）"
+            title="选择发生日期（可补记往日内容）"
+            onClick={() => {
+              try {
+                dateInputRef.current?.showPicker();
+              } catch {
+                dateInputRef.current?.focus();
+              }
+            }}
           >
             <span>{isBackdated ? `补记 ${effectiveDate}` : '今天'}</span>
+            <span className="memo-date-icon" aria-hidden="true">
+              📅
+            </span>
             <input
+              ref={dateInputRef}
+              className="memo-date-input-hidden"
               type="date"
               aria-label="记录日期"
               value={effectiveDate}
