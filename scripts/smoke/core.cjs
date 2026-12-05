@@ -346,12 +346,12 @@ app.on('web-contents-created', (_event, wc) => {
       await capture(window, '04-library.png');
       await waitFor(
         wc,
-        "document.querySelectorAll('.library-main .resource-card input[type=checkbox]').length>=2",
+        "document.querySelectorAll('.library-main .resource-card-body').length>=2",
         'library selection',
       );
       await evaluate(
         wc,
-        "(()=>{const boxes=document.querySelectorAll('.library-main .resource-card input[type=checkbox]');boxes[0].click();boxes[1].click()})()",
+        "(()=>{const cards=document.querySelectorAll('.library-main .resource-card-body');cards[0].click();cards[1].click()})()",
       );
       await input(wc, '[aria-label="关系备注"]', '跨卡片的手动关系');
       await click(wc, '.incubate-bar button', '建立关联');

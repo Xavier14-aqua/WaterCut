@@ -177,7 +177,7 @@ app.on('web-contents-created', (_event, wc) => {
       );
       await evaluate(
         wc,
-        "document.querySelector('.library-main .resource-card-body').click()",
+        "document.querySelector('.library-main .card-edit-btn').click()",
       );
       await waitFor(
         wc,
@@ -322,7 +322,7 @@ app.on('web-contents-created', (_event, wc) => {
       );
       await evaluate(
         wc,
-        "document.querySelector('.library-main .resource-card-body').click()",
+        "document.querySelector('.library-main .card-edit-btn').click()",
       );
       await waitFor(
         wc,
@@ -384,7 +384,7 @@ app.on('web-contents-created', (_event, wc) => {
       );
       await evaluate(
         wc,
-        "document.querySelector('.project-library-browser .resource-card-body').click()",
+        "document.querySelector('.project-library-browser .card-edit-btn').click()",
       );
       await waitFor(
         wc,
@@ -437,7 +437,7 @@ app.on('web-contents-created', (_event, wc) => {
       );
       await evaluate(
         wc,
-        "document.querySelector('.project-library-browser .resource-card-body').click()",
+        "document.querySelector('.project-library-browser .card-edit-btn').click()",
       );
       await waitFor(
         wc,

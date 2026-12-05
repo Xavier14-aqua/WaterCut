@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { AppModel } from '../useAppController';
 import { BlueprintArt } from '../../ui/BlueprintArt';
 import { Icon } from '../../ui/Icon';
@@ -11,7 +10,6 @@ export function ProjectHome({ model }: { model: AppModel }) {
     name,
     readRecent,
     run,
-    setEditor,
     setMode,
     setName,
     setShowArchived,
@@ -19,7 +17,6 @@ export function ProjectHome({ model }: { model: AppModel }) {
     setView,
     showArchived,
   } = model;
-  const [quickIdea, setQuickIdea] = useState('');
   return (
     mode === 'home' && (
       <main className="home-page">
@@ -37,63 +34,6 @@ export function ProjectHome({ model }: { model: AppModel }) {
             留一个开始。
           </h1>
           <p>收集零散灵感，整理画面，在拍齐素材之前看见全片。</p>
-          <form
-            className="home-quick-capture"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const text = quickIdea.trim();
-              if (!text || busy) return;
-              void run(async () => {
-                await window.watercut.saveLibraryIdea({
-                  kind: 'note',
-                  text,
-                  tags: '',
-                  notes: '',
-                  payload: {
-                    colors: [],
-                    rhythm: '',
-                    timeOfDay: '',
-                    weather: '',
-                    environment: '',
-                    location: '',
-                    props: '',
-                  },
-                  occurredAt: null,
-                  media: [],
-                });
-                setQuickIdea('');
-                return true;
-              });
-            }}
-          >
-            <input
-              aria-label="随手速记灵感"
-              placeholder="此刻脑海里闪过什么画面、台词或想法？输入后按回车即存入灵感总库…"
-              value={quickIdea}
-              disabled={busy}
-              onChange={(e) => setQuickIdea(e.target.value)}
-            />
-            <button type="submit" disabled={busy || !quickIdea.trim()}>
-              <Icon name="plus" />
-              记入灵感台
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              disabled={busy}
-              onClick={() => setEditor('library')}
-            >
-              + 详细灵感 / 色卡
-            </button>
-            <button
-              type="button"
-              className="quiet"
-              disabled={busy}
-              onClick={() => setMode('library')}
-            >
-              进入灵感总库 ({library?.totalIdeas ?? 0}) →
-            </button>
-          </form>
           <div className="toolbar">
             <input
               aria-label="新项目名称"

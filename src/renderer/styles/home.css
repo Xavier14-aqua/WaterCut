@@ -28,35 +28,6 @@
   width: 250px;
   background: var(--paper);
 }
-.home-quick-capture {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-width: 780px;
-  margin: 18px 0 10px;
-  padding: 10px 12px;
-  background: var(--panel);
-  border: 1.5px solid var(--accent);
-  border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0, 56, 168, 0.06);
-}
-.home-quick-capture input {
-  flex: 1;
-  min-width: 220px;
-  background: var(--paper);
-}
-.home-quick-capture > button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.home-quick-capture .ui-icon {
-  width: 16px;
-  height: 16px;
-}
 .project-grid {
   display: grid;
   margin-bottom: 25px;

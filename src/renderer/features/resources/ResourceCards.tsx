@@ -29,6 +29,7 @@ export function ResourceCards({
   onDuration,
   onTag,
   assetSelects = [],
+  clickToSelect = false,
 }: {
   ideas: Array<Idea | LibraryIdea>;
   assets: Array<Asset | LibraryAsset>;
@@ -42,113 +43,156 @@ export function ResourceCards({
   onDuration?: (id: string, duration: number) => void;
   onTag?: (tag: string) => void;
   assetSelects?: AssetSelect[];
+  clickToSelect?: boolean;
 }) {
   return (
     <div className="resource-cards">
       {tab === 'ideas'
-        ? ideas.map((idea) => (
-            <article
-              key={idea.id}
-              className={`resource-card ${selected.includes(idea.id) ? 'selected' : ''}`}
-              data-kind={idea.kind}
-              draggable
-              onDragStart={(e) =>
-                startResourceDrag(e, {
-                  scope,
-                  scopeId,
-                  kind: 'idea',
-                  id: idea.id,
-                })
-              }
-            >
-              <div className="palette">
-                {idea.payload.colors.map((c) => (
-                  <i
-                    key={c}
-                    style={{
-                      background: c,
-                    }}
-                  />
-                ))}
-              </div>
-              <div
-                className="resource-card-body"
-                onClick={() => onPick('idea', idea.id)}
+        ? ideas.map((idea) => {
+            const isSelected = selected.includes(idea.id);
+            const selectableCard = clickToSelect && !!onToggle;
+            return (
+              <article
+                key={idea.id}
+                className={`resource-card ${isSelected ? 'selected' : ''} ${selectableCard ? 'selectable-card' : ''}`}
+                data-kind={idea.kind}
+                aria-selected={selectableCard ? isSelected : undefined}
+                draggable
+                onClick={
+                  selectableCard
+                    ? (e) => {
+                        const interactive =
+                          e.target instanceof Element
+                            ? e.target.closest('button,input,label,summary,a')
+                            : null;
+                        if (
+                          interactive &&
+                          e.currentTarget.contains(interactive)
+                        )
+                          return;
+                        onToggle(idea.id);
+                      }
+                    : undefined
+                }
+                onDragStart={(e) =>
+                  startResourceDrag(e, {
+                    scope,
+                    scopeId,
+                    kind: 'idea',
+                    id: idea.id,
+                  })
+                }
               >
-                <span className="kind-label">{kindLabel[idea.kind]}</span>
-                <strong>{idea.text}</strong>
-                {idea.media.find((m) => m.role === 'image') && (
-                  <img
-                    className="idea-reference"
-                    loading="lazy"
-                    src={mediaUrl(
-                      scopeId,
-                      idea.media.find((m) => m.role === 'image')!.assetId,
-                    )}
-                    alt="灵感参考图"
-                  />
-                )}
-                <div className="tag-chips">
-                  {tagsOf(idea.tags).map((tag) => (
-                    <button
-                      className="quiet"
-                      key={tag}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onTag?.(tag);
+                <div className="palette">
+                  {idea.payload.colors.map((c) => (
+                    <i
+                      key={c}
+                      style={{
+                        background: c,
                       }}
-                    >
-                      #{tag}
-                    </button>
+                    />
                   ))}
                 </div>
-                <small>
-                  {idea.occurredAt
-                    ? new Date(idea.occurredAt).toLocaleDateString('zh-CN')
-                    : idea.recordedAt
-                      ? new Date(idea.recordedAt).toLocaleDateString('zh-CN')
-                      : '原始记录时间未知'}
-                </small>
-                {'sourceIdeaId' in idea && idea.sourceIdeaId && (
-                  <small>来自全局库 · 项目独立编辑</small>
-                )}
-              </div>
-              <div className="card-actions">
-                {onToggle && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(idea.id)}
-                      onChange={() => onToggle(idea.id)}
-                    />
-                    选择
-                  </label>
-                )}
-                <button
-                  className="quiet"
-                  onClick={() => onPick('idea', idea.id)}
+                <div
+                  className="resource-card-body"
+                  onClick={
+                    selectableCard ? undefined : () => onPick('idea', idea.id)
+                  }
                 >
-                  详情
-                </button>
-                {onAdd && (
-                  <button
-                    className="quiet"
-                    onClick={() => onAdd('idea', idea.id)}
-                  >
-                    引用 / 定位
-                  </button>
-                )}
-                {onAdd && (
-                  <button
-                    className="quiet"
-                    onClick={() => onAdd('idea', idea.id, true)}
-                  >
-                    再建实例
-                  </button>
-                )}
-              </div>
-            </article>
-          ))
+                  <div className="resource-card-meta">
+                    <span className="kind-label">{kindLabel[idea.kind]}</span>
+                    {selectableCard && isSelected && (
+                      <span className="card-selected-pill" aria-hidden="true">
+                        ✓ 已选
+                      </span>
+                    )}
+                  </div>
+                  <strong>{idea.text}</strong>
+                  {idea.media.find((m) => m.role === 'image') && (
+                    <img
+                      className="idea-reference"
+                      loading="lazy"
+                      src={mediaUrl(
+                        scopeId,
+                        idea.media.find((m) => m.role === 'image')!.assetId,
+                      )}
+                      alt="灵感参考图"
+                    />
+                  )}
+                  <div className="tag-chips">
+                    {tagsOf(idea.tags).map((tag) => (
+                      <button
+                        className="quiet"
+                        key={tag}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onTag?.(tag);
+                        }}
+                      >
+                        #{tag}
+                      </button>
+                    ))}
+                  </div>
+                  <small>
+                    {idea.occurredAt
+                      ? new Date(idea.occurredAt).toLocaleDateString('zh-CN')
+                      : idea.recordedAt
+                        ? new Date(idea.recordedAt).toLocaleDateString('zh-CN')
+                        : '原始记录时间未知'}
+                  </small>
+                  {'sourceIdeaId' in idea && idea.sourceIdeaId && (
+                    <small>来自全局库 · 项目独立编辑</small>
+                  )}
+                </div>
+                <div className="card-actions">
+                  {selectableCard ? (
+                    <button
+                      type="button"
+                      className="quiet card-edit-btn"
+                      onClick={() => onPick('idea', idea.id)}
+                    >
+                      编辑
+                    </button>
+                  ) : (
+                    <>
+                      {onToggle && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => onToggle(idea.id)}
+                          />
+                          选择
+                        </label>
+                      )}
+                      <button
+                        className="quiet"
+                        onClick={() => onPick('idea', idea.id)}
+                      >
+                        详情
+                      </button>
+                    </>
+                  )}
+                  {onAdd && (
+                    <button
+                      className="quiet"
+                      onClick={() => onAdd('idea', idea.id)}
+                    >
+                      引用 / 定位
+                    </button>
+                  )}
+                  {onAdd && (
+                    <button
+                      className="quiet"
+                      onClick={() => onAdd('idea', idea.id, true)}
+                    >
+                      再建实例
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })
         : assets.map((asset) => (
             <article
               key={asset.id}

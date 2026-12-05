@@ -288,6 +288,7 @@ export function ProjectLibraryBrowser({
           )}
           <ResourceCards
             assetSelects={project.availableSelects}
+            clickToSelect
             ideas={visibleIdeas.slice(offset, offset + 30)}
             assets={assets.slice(offset, offset + 30)}
             scope="project"

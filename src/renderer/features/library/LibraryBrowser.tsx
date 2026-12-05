@@ -424,6 +424,7 @@ export function LibraryBrowser({
             </summary>
             <ResourceCards
               assetSelects={page.assetSelects}
+              clickToSelect={!compact}
               ideas={
                 group === 'none'
                   ? ideas

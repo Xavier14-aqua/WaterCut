@@ -40,20 +40,20 @@ export function AppShell({ model }: { model: AppModel }) {
           <span>随心记</span>
         </button>
         <button
-          className={mode === 'home' ? 'active' : ''}
-          aria-current={mode === 'home' ? 'page' : undefined}
-          onClick={() => void changeMode('home')}
-        >
-          <Icon name="projects" />
-          <span>项目</span>
-        </button>
-        <button
           className={mode === 'library' ? 'active' : ''}
           aria-current={mode === 'library' ? 'page' : undefined}
           onClick={() => void changeMode('library')}
         >
           <Icon name="library" />
           <span>总库</span>
+        </button>
+        <button
+          className={mode === 'home' ? 'active' : ''}
+          aria-current={mode === 'home' ? 'page' : undefined}
+          onClick={() => void changeMode('home')}
+        >
+          <Icon name="projects" />
+          <span>项目</span>
         </button>
         {project && (
           <button

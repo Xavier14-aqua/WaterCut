@@ -83,7 +83,7 @@ async function selectCard(wc, scope, text) {
   );
   await evaluate(
     wc,
-    `[...document.querySelectorAll(${JSON.stringify(scope + ' .resource-card')})].find(e=>e.querySelector('strong')?.textContent===${JSON.stringify(text)}).querySelector('input[type=checkbox]').click()`,
+    `(()=>{const card=[...document.querySelectorAll(${JSON.stringify(scope + ' .resource-card')})].find(e=>e.querySelector('strong')?.textContent===${JSON.stringify(text)});(card.querySelector('input[type=checkbox]')||card.querySelector('.resource-card-body')).click()})()`,
   );
 }
 async function openBox(wc, id) {

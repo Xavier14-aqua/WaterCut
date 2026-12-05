@@ -233,7 +233,7 @@ app.on('web-contents-created', (_event, wc) => {
       );
       await evaluate(
         wc,
-        "(()=>{document.querySelector('.library-main .resource-card-body').click();return true})()",
+        "(()=>{document.querySelector('.library-main .card-edit-btn').click();return true})()",
       );
       await waitFor(
         () => evaluate(wc, "!!document.querySelector('.inspector .idea-form')"),

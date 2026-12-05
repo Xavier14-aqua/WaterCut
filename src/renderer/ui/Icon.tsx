@@ -32,8 +32,10 @@ export function Icon({
     ),
     library: (
       <>
-        <path d="m12 2 2.1 6.2L21 10l-6.4 3.1L13 20l-3.4-5.6L3 13l4.8-4.4L8 3l4 3" />
-        <path d="m19 3 1 2.5L23 6l-2.5 1L20 10M3 18l1 2 2 1" />
+        <path d="M7 6.5v-2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v2" />
+        <path d="M5.25 9.5v-2a1 1 0 0 1 1-1h11.5a1 1 0 0 1 1 1v2" />
+        <rect x="3.5" y="9.5" width="17" height="11" rx="1.5" />
+        <path d="M9.5 14.5h5" />
       </>
     ),
     studio: (
