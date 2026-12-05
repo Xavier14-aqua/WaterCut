@@ -18,7 +18,13 @@ import { friendly } from './errors';
 
 // Coordinates navigation and shared project/library state. Saving and editors have separate owners.
 export function useAppController() {
-  const [mode, setMode] = useState<'home' | 'library' | 'project'>('home'),
+  const [mode, setMode] = useState<'journal' | 'home' | 'library' | 'project'>(
+      () =>
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('smoke') === '1'
+          ? 'home'
+          : 'journal',
+    ),
     [view, setView] = useState<View>('board'),
     [project, setProject] = useState<Project | null>(null),
     [library, setLibrary] = useState<LibraryPage | null>(null),
@@ -303,7 +309,7 @@ export function useAppController() {
       return [];
     }
   }
-  async function changeMode(next: 'home' | 'library' | 'project') {
+  async function changeMode(next: 'journal' | 'home' | 'library' | 'project') {
     if (busyRef.current) return;
     try {
       await flush();

@@ -34,7 +34,11 @@ export function GlobalHeader({ model }: { model: AppModel }) {
           />
         ) : (
           <strong>
-            {mode === 'library' ? '你的灵感，总会用得上' : 'WaterCut 创作空间'}
+            {mode === 'journal'
+              ? '随手记下今天，留住每一个闪念'
+              : mode === 'library'
+                ? '你的灵感，总会用得上'
+                : 'WaterCut 创作空间'}
           </strong>
         )}
       </div>

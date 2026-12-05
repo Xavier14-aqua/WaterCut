@@ -1,7 +1,11 @@
 import { dialog, ipcMain } from 'electron';
+import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
+import type { LibraryAsset } from '../../shared/models';
 import type { ApplicationContext } from '../services/application-context';
 
 export function registerLibraryIPC(context: ApplicationContext) {
@@ -126,26 +130,34 @@ export function registerLibraryIPC(context: ApplicationContext) {
     return libraryResult();
   });
 
-  ipcMain.handle('library:import', async (event) => {
-    const choice = await dialog.showOpenDialog({
-      title: '导入图片、视频或音频到全局库',
-      properties: ['openFile', 'multiSelections'],
-    });
-    if (choice.canceled) return null;
-    return importJob(event.sender, async (options) => {
+  async function ingestLibraryPaths(
+    sender: Electron.WebContents,
+    filePaths: string[],
+  ): Promise<LibraryAsset[]> {
+    const cleanPaths = z
+      .array(z.string().min(1).max(2048))
+      .min(1)
+      .max(24)
+      .parse(filePaths)
+      .map((item) => path.resolve(item));
+    for (const target of cleanPaths) {
+      if (!statSync(target).isFile()) throw new Error('仅支持导入普通文件');
+    }
+    const result = await importJob(sender, async (options) => {
       const root = activeLibraryRoot();
-      for (let index = 0; index < choice.filePaths.length; index++) {
+      const imported: LibraryAsset[] = [];
+      for (let index = 0; index < cleanPaths.length; index++) {
         if (options.signal.aborted) throw new Error('导入已取消');
-        const asset = await data.call(
+        let asset = await data.call(
           'library',
           'importLibraryAsset',
-          [root, choice.filePaths[index]],
+          [root, cleanPaths[index]],
           {
             ...options,
             onProgress: (p) =>
               options.onProgress({
                 ...p,
-                phase: `${index + 1}/${choice.filePaths.length}`,
+                phase: `${index + 1}/${cleanPaths.length}`,
               }),
           },
         );
@@ -162,17 +174,98 @@ export function registerLibraryIPC(context: ApplicationContext) {
             path.join(root, 'thumbnails', `${asset.id}.png`),
           );
           if (palette.length)
-            await data.call('library', 'updateLibraryAsset', [
+            asset = await data.call('library', 'updateLibraryAsset', [
               root,
               asset.id,
-              {
-                palette,
-              },
+              { palette },
             ]);
+          else
+            asset = await data.call('library', 'getLibraryAsset', [
+              root,
+              asset.id,
+            ]);
+        } else {
+          asset = await data.call('library', 'getLibraryAsset', [
+            root,
+            asset.id,
+          ]);
         }
+        registerLibraryAsset(asset, root);
+        imported.push(asset);
       }
-      return libraryResult();
+      return imported;
     });
+    return result ?? [];
+  }
+
+  ipcMain.handle('library:import', async (event) => {
+    const choice = await dialog.showOpenDialog({
+      title: '导入图片、视频或音频到全局库',
+      properties: ['openFile', 'multiSelections'],
+    });
+    if (choice.canceled) return null;
+    const imported = await ingestLibraryPaths(event.sender, choice.filePaths);
+    if (!imported.length) return null;
+    return libraryResult();
+  });
+
+  ipcMain.handle('library:pick-files', async (event) => {
+    const choice = await dialog.showOpenDialog({
+      title: '选择附件图片、视频或音频',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        {
+          name: '媒体文件',
+          extensions: [
+            'png',
+            'jpg',
+            'jpeg',
+            'webp',
+            'gif',
+            'mp4',
+            'mov',
+            'webm',
+            'mp3',
+            'wav',
+            'm4a',
+          ],
+        },
+      ],
+    });
+    if (choice.canceled || !choice.filePaths.length) return [];
+    return ingestLibraryPaths(event.sender, choice.filePaths);
+  });
+
+  ipcMain.handle('library:import-files', async (event, paths) =>
+    ingestLibraryPaths(event.sender, paths),
+  );
+
+  ipcMain.handle('library:import-paste', async (event, rawInput) => {
+    const parsed = z
+      .object({
+        name: z.string().trim().min(1).max(200),
+        bytes: z.instanceof(Uint8Array),
+      })
+      .parse(rawInput);
+    if (!parsed.bytes.byteLength || parsed.bytes.byteLength > 64 * 1024 * 1024)
+      throw new Error('粘贴媒体为空或超过 64 MB');
+    const safeBase = path
+      .basename(parsed.name)
+      .replace(/[<>:"/\\|?*]/g, '_')
+      .replace(/\p{Cc}/gu, '_');
+    const ext = path.extname(safeBase).toLowerCase() || '.png';
+    const fileName = path.extname(safeBase) ? safeBase : `${safeBase}${ext}`;
+    const tempDir = path.join(os.tmpdir(), `watercut-paste-${randomUUID()}`);
+    mkdirSync(tempDir, { recursive: true });
+    const tempPath = path.join(tempDir, fileName);
+    try {
+      writeFileSync(tempPath, parsed.bytes);
+      const [asset] = await ingestLibraryPaths(event.sender, [tempPath]);
+      if (!asset) throw new Error('导入已取消');
+      return asset;
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   ipcMain.handle('library:relink', async (event, id) => {

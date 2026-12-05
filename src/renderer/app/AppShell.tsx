@@ -2,6 +2,7 @@ import { version as appVersion } from '../../../package.json';
 import { friendly } from './errors';
 import type { AppModel } from './useAppController';
 import { ProjectHome } from './views/ProjectHome';
+import { JournalView } from './views/JournalView';
 import { GlobalLibrary } from './views/GlobalLibrary';
 import { GlobalHeader } from './views/GlobalHeader';
 import { StudioWorkspace } from './views/StudioWorkspace';
@@ -30,6 +31,14 @@ export function AppShell({ model }: { model: AppModel }) {
         <strong className="rail-brand">
           W<span>WaterCut</span>
         </strong>
+        <button
+          className={mode === 'journal' ? 'active' : ''}
+          aria-current={mode === 'journal' ? 'page' : undefined}
+          onClick={() => void changeMode('journal')}
+        >
+          <Icon name="journal" />
+          <span>日记</span>
+        </button>
         <button
           className={mode === 'home' ? 'active' : ''}
           aria-current={mode === 'home' ? 'page' : undefined}
@@ -64,6 +73,7 @@ export function AppShell({ model }: { model: AppModel }) {
       </nav>
       <div className="app-content">
         <GlobalHeader model={model} />
+        <JournalView model={model} />
         <ProjectHome model={model} />
         <GlobalLibrary model={model} />
         <StudioWorkspace model={model} />

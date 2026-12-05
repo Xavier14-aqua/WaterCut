@@ -1,5 +1,5 @@
 import type { WaterCutAPI } from '../contracts/api';
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 const localEchoes = (input: unknown) =>
   ipcRenderer.invoke('library:echoes', input);
 const api: WaterCutAPI = {
@@ -104,6 +104,12 @@ const api: WaterCutAPI = {
     ipcRenderer.invoke('library:disconnect', id),
   reconcileLibrary: () => ipcRenderer.invoke('library:reconcile'),
   importLibraryAssets: () => ipcRenderer.invoke('library:import'),
+  pickLibraryFiles: () => ipcRenderer.invoke('library:pick-files'),
+  importLibraryFiles: (paths: string[]) =>
+    ipcRenderer.invoke('library:import-files', paths),
+  importLibraryPaste: (input: { name: string; bytes: Uint8Array }) =>
+    ipcRenderer.invoke('library:import-paste', input),
+  getFilePath: (file: File) => webUtils.getPathForFile(file),
   relinkLibraryAsset: (id: string) => ipcRenderer.invoke('library:relink', id),
   attachLibraryAssets: (directory: string, ids: string[]) =>
     ipcRenderer.invoke('project:attach-assets', directory, ids),

@@ -10,8 +10,8 @@
   align-items: center;
   background: var(--paper);
   border-right: 1px solid var(--divider);
-  padding: 22px 7px 14px;
-  gap: 14px;
+  padding: 18px 7px 14px;
+  gap: 10px;
 }
 .rail-brand {
   font-family: Georgia, serif;
@@ -19,7 +19,7 @@
   line-height: 0.9;
   color: var(--ink);
   font-size: 38px;
-  margin-bottom: 32px;
+  margin-bottom: 20px;
   font-weight: 700;
 }
 .rail-brand span {

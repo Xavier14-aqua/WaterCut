@@ -79,10 +79,16 @@ export function createWindow(context: ApplicationContext) {
   window.webContents.setWindowOpenHandler(() => ({
     action: 'deny',
   }));
-  if (MAIN_WINDOW_VITE_DEV_SERVER_URL)
-    void window.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
-  else
+  const isSmoke = app.commandLine.hasSwitch('watercut-smoke');
+  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+    const devUrl = isSmoke
+      ? `${MAIN_WINDOW_VITE_DEV_SERVER_URL}${MAIN_WINDOW_VITE_DEV_SERVER_URL.includes('?') ? '&' : '?'}smoke=1`
+      : MAIN_WINDOW_VITE_DEV_SERVER_URL;
+    void window.loadURL(devUrl);
+  } else {
     void window.loadFile(
       path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
+      isSmoke ? { query: { smoke: '1' } } : undefined,
     );
+  }
 }

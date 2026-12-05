@@ -185,6 +185,13 @@ export interface WaterCutAPI {
   disconnectLibraryIdeas(id: string): Promise<void>;
   reconcileLibrary(): Promise<LibraryPage>;
   importLibraryAssets(): Promise<LibraryPage | null>;
+  pickLibraryFiles(): Promise<LibraryAsset[]>;
+  importLibraryFiles(paths: string[]): Promise<LibraryAsset[]>;
+  importLibraryPaste(input: {
+    name: string;
+    bytes: Uint8Array;
+  }): Promise<LibraryAsset>;
+  getFilePath(file: File): string;
   relinkLibraryAsset(id: string): Promise<LibraryAsset | null>;
   attachLibraryAssets(directory: string, ids: string[]): Promise<Project>;
   attachLibraryIdeas(

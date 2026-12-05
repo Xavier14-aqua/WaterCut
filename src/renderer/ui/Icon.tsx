@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 type IconName =
+  | 'journal'
   | 'projects'
   | 'library'
   | 'studio'
@@ -17,6 +18,12 @@ export function Icon({
   className?: string;
 }) {
   const paths: Record<IconName, ReactNode> = {
+    journal: (
+      <>
+        <rect x="4" y="3" width="16" height="18" rx="1.5" />
+        <path d="M8 3v18M11.5 8h5.5M11.5 12h5.5M11.5 16h3.5" />
+      </>
+    ),
     projects: (
       <>
         <rect x="4" y="3" width="16" height="18" rx="1" />
