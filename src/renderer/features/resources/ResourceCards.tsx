@@ -58,6 +58,9 @@ export function ResourceCards({
                 data-kind={idea.kind}
                 aria-selected={selectableCard ? isSelected : undefined}
                 draggable
+                onDoubleClick={
+                  selectableCard ? () => onPick('idea', idea.id) : undefined
+                }
                 onClick={
                   selectableCard
                     ? (e) => {

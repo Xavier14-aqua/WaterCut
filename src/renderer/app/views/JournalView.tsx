@@ -64,6 +64,7 @@ export function JournalView({ model }: { model: AppModel }) {
           }
           onPick={(kind, id) => select('library', kind, id)}
           onAddToProject={project ? (id) => void attach('idea', id) : undefined}
+          onOpenLibrary={() => setMode('library')}
           onSaved={refreshed}
           onRun={run}
           onNotice={setMessage}

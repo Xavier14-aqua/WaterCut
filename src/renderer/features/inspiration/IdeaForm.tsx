@@ -161,6 +161,17 @@ export function IdeaForm({
         e.preventDefault();
         if (await onSave(form)) setDirty(false);
       }}
+      onKeyDown={async (e) => {
+        if (
+          (e.ctrlKey || e.metaKey) &&
+          e.key === 'Enter' &&
+          !busy &&
+          form.text.trim()
+        ) {
+          e.preventDefault();
+          if (await onSave(form)) setDirty(false);
+        }
+      }}
     >
       <fieldset className="idea-fields" disabled={busy}>
         <h2>{heading}</h2>
@@ -401,6 +412,11 @@ export function IdeaForm({
             </div>
           ))}
         </div>
+        {dirty && !onDraft && (
+          <small className="warning">
+            ● 有未保存的修改（点击下方“保存编辑”或按 Ctrl+Enter 生效）
+          </small>
+        )}
         <div className="form-actions">
           <button disabled={busy || !form.text.trim()} type="submit">
             {onDraft ? '立即保存' : '保存'}

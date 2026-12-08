@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Project, ScriptBlock, Shot } from '../../../shared/models';
 import {
   scriptSections,
@@ -13,6 +13,11 @@ function Grip() {
     </svg>
   );
 }
+function syncTextareaHeight(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.max(58, Math.min(360, el.scrollHeight))}px`;
+}
 export function ScriptView({
   project,
   busy,
@@ -20,11 +25,13 @@ export function ScriptView({
   onPatchBlock,
   onPatchShot,
   onConvert,
+  onAutoVisual,
   onDelete,
   onSplit,
   onMerge,
   onSection,
   onParagraph,
+  onInsertAfter,
   onReorder,
   onNextStage,
 }: {
@@ -34,16 +41,25 @@ export function ScriptView({
   onPatchBlock: (block: ScriptBlock, text: string) => void;
   onPatchShot: (shot: Shot, patch: Partial<Shot>) => void;
   onConvert: (ids: string[]) => void;
+  onAutoVisual?: (blockId: string, getLatestText: () => string) => void;
   onDelete: (id: string) => void;
   onSplit: (id: string, offset: number) => void;
   onMerge: (first: string, second: string) => void;
   onSection: (beforeId?: string) => void;
   onParagraph: (sectionId: string | null) => void;
+  onInsertAfter?: (
+    afterBlockId: string,
+    sectionHeadingId: string | null,
+  ) => void;
   onReorder: (ids: string[]) => void;
   onNextStage?: () => void;
 }) {
   const [mode, setMode] = useState<'document' | 'columns'>('document'),
     [dragging, setDragging] = useState<string | null>(null),
+    [draftVisuals, setDraftVisuals] = useState<Record<string, string>>({}),
+    draftVisualsRef = useRef<Record<string, string>>({}),
+    convertingIdsRef = useRef(new Set<string>()),
+    pendingFocusAfterRef = useRef<string | null>(null),
     sections = useMemo(
       () => scriptSections(project.scriptBlocks),
       [project.scriptBlocks],
@@ -52,6 +68,27 @@ export function ScriptView({
       () => new Map(project.shots.map((s) => [s.id, s])),
       [project.shots],
     );
+  useEffect(() => {
+    for (const block of project.scriptBlocks) {
+      if (block.shotId && convertingIdsRef.current.has(block.id)) {
+        convertingIdsRef.current.delete(block.id);
+      }
+    }
+    const afterId = pendingFocusAfterRef.current;
+    if (afterId) {
+      const idx = project.scriptBlocks.findIndex((b) => b.id === afterId);
+      const nextBlock = idx >= 0 ? project.scriptBlocks[idx + 1] : undefined;
+      if (nextBlock && nextBlock.kind !== 'heading') {
+        const targetEl = document.querySelector(
+          `[data-block-id="${nextBlock.id}"] .av-sound textarea`,
+        ) as HTMLTextAreaElement | null;
+        if (targetEl) {
+          pendingFocusAfterRef.current = null;
+          targetEl.focus();
+        }
+      }
+    }
+  }, [project.scriptBlocks]);
   function drag(event: React.DragEvent, kind: 'block' | 'section', id: string) {
     if (busy) {
       event.preventDefault();
@@ -133,7 +170,8 @@ export function ScriptView({
         </div>
       </div>
       <p className="muted">
-        用标题组织草稿。段落可拖动或用上移、下移调整；关联镜头的顺序会同步更新。
+        用标题组织草稿；Ctrl+Enter 快速新建下一段，Alt+Enter
+        在光标处拆分，双栏填写画面自动建镜头。
       </p>
       <div className="toolbar">
         <button disabled={busy} onClick={() => onAdd('body')}>
@@ -430,36 +468,117 @@ export function ScriptView({
                       <label className="av-picture">
                         画面
                         <textarea
-                          disabled={busy || !shot}
+                          ref={syncTextareaHeight}
+                          disabled={busy || (!shot && block.kind !== 'body')}
                           placeholder={
-                            shot ? '填写画面描述' : '转成镜头后可填写画面'
+                            shot
+                              ? '填写画面描述'
+                              : block.kind === 'body'
+                                ? '直接填写画面描述（将自动关联为镜头）'
+                                : '备注段落无画面'
                           }
-                          value={shot?.description ?? ''}
-                          onChange={(e) =>
-                            shot &&
-                            onPatchShot(shot, {
-                              description: e.target.value,
-                            })
+                          value={
+                            shot
+                              ? shot.description
+                              : (draftVisuals[block.id] ?? '')
                           }
+                          onKeyDown={(e) => {
+                            if (
+                              (e.ctrlKey || e.metaKey) &&
+                              e.key === 'Enter' &&
+                              !busy
+                            ) {
+                              e.preventDefault();
+                              pendingFocusAfterRef.current = block.id;
+                              if (onInsertAfter) {
+                                onInsertAfter(
+                                  block.id,
+                                  section.heading?.id ?? null,
+                                );
+                              } else {
+                                onParagraph(section.heading?.id ?? null);
+                              }
+                            }
+                          }}
+                          onChange={(e) => {
+                            syncTextareaHeight(e.currentTarget);
+                            const val = e.target.value;
+                            if (shot) {
+                              onPatchShot(shot, {
+                                description: val,
+                              });
+                            } else if (block.kind === 'body') {
+                              draftVisualsRef.current[block.id] = val;
+                              setDraftVisuals((prev) => ({
+                                ...prev,
+                                [block.id]: val,
+                              }));
+                              if (
+                                onAutoVisual &&
+                                !convertingIdsRef.current.has(block.id)
+                              ) {
+                                convertingIdsRef.current.add(block.id);
+                                onAutoVisual(
+                                  block.id,
+                                  () =>
+                                    draftVisualsRef.current[block.id] ?? val,
+                                );
+                              }
+                            }
+                          }}
                         />
                       </label>
                     )}
                     <label className="av-sound">
                       {mode === 'columns' ? '动作 / 对白' : ''}
                       <textarea
+                        ref={syncTextareaHeight}
                         aria-label={
                           shot ? `镜头${shot.position + 1}脚本` : '脚本文字'
                         }
                         disabled={busy}
                         value={shot?.actionDialogue ?? block.text}
-                        placeholder="写下一段话…"
-                        onChange={(e) =>
-                          shot
-                            ? onPatchShot(shot, {
-                                actionDialogue: e.target.value,
-                              })
-                            : onPatchBlock(block, e.target.value)
-                        }
+                        placeholder="写下一段话…（Ctrl+Enter 新建下一段，Alt+Enter 光标处拆分）"
+                        onKeyDown={(e) => {
+                          if (
+                            (e.ctrlKey || e.metaKey) &&
+                            e.key === 'Enter' &&
+                            !busy
+                          ) {
+                            e.preventDefault();
+                            pendingFocusAfterRef.current = block.id;
+                            if (onInsertAfter) {
+                              onInsertAfter(
+                                block.id,
+                                section.heading?.id ?? null,
+                              );
+                            } else {
+                              onParagraph(section.heading?.id ?? null);
+                            }
+                          } else if (
+                            e.altKey &&
+                            e.key === 'Enter' &&
+                            !busy &&
+                            block.kind === 'body'
+                          ) {
+                            const pos = e.currentTarget.selectionStart ?? 0;
+                            const len = e.currentTarget.value.length;
+                            if (pos > 0 && pos < len) {
+                              e.preventDefault();
+                              onSplit(block.id, pos);
+                            }
+                          }
+                        }}
+                        onChange={(e) => {
+                          syncTextareaHeight(e.currentTarget);
+                          if (shot) {
+                            onPatchShot(shot, {
+                              actionDialogue: e.target.value,
+                            });
+                          } else {
+                            onPatchBlock(block, e.target.value);
+                          }
+                        }}
                       />
                     </label>
                   </article>

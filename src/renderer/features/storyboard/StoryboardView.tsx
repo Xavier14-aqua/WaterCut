@@ -23,8 +23,11 @@ export function StoryboardView({
   selected,
   onSelect,
   onAdd,
+  onInsertAfter,
+  onDuplicate,
   onPatch,
   onDrop,
+  onDropFiles,
   onMove,
   onReorder,
   onDelete,
@@ -41,8 +44,11 @@ export function StoryboardView({
   selected?: string;
   onSelect: (id: string) => void;
   onAdd: () => void;
+  onInsertAfter?: (shotId: string) => void;
+  onDuplicate?: (shotId: string) => void;
   onPatch: (shot: Shot, patch: Partial<Shot>) => void;
   onDrop: (shotId: string, resource: ResourceDrag) => void;
+  onDropFiles?: (shotId: string, files: File[]) => void;
   onMove: (id: string, offset: -1 | 1) => void;
   onReorder?: (ids: string[]) => void;
   onDelete: (id: string) => void;
@@ -55,6 +61,7 @@ export function StoryboardView({
   onGoScript?: () => void;
 }) {
   const [mode, setMode] = useState('board');
+  const [fileDropShotId, setFileDropShotId] = useState<string | null>(null);
   const bindingsByShot = useMemo(
       () => new Map(project.shotAssets.map((b) => [b.shotId, b])),
       [project.shotAssets],
@@ -202,7 +209,7 @@ export function StoryboardView({
             + 镜头
           </button>
           <small className="muted">
-            从左侧资源栏拖入图片/视频设为画面，或直接拖动镜头卡片调整顺序。
+            可从左侧资源栏或电脑文件夹直接拖入图片/视频设为画面，或拖动镜头卡换序。
           </small>
           {project.shots.length > 0 && onNextStage && (
             <button
@@ -267,7 +274,7 @@ export function StoryboardView({
                   duration = effectiveDurationMs(shot, asset, binding);
                 return (
                   <article
-                    className={`shot-tile ${selected === shot.id ? 'selected' : ''} ${shot.needsReview ? 'needs-review' : ''}`}
+                    className={`shot-tile ${selected === shot.id ? 'selected' : ''} ${shot.needsReview ? 'needs-review' : ''} ${fileDropShotId === shot.id ? 'file-drop-active' : ''}`}
                     key={shot.id}
                     draggable={!checklist && !busy && !!onReorder}
                     onDragStart={(e) => {
@@ -279,10 +286,34 @@ export function StoryboardView({
                       e.dataTransfer.effectAllowed = 'move';
                     }}
                     onClick={() => onSelect(shot.id)}
-                    onDragOver={(e) => e.preventDefault()}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (
+                        e.dataTransfer.types.includes('Files') &&
+                        fileDropShotId !== shot.id
+                      ) {
+                        setFileDropShotId(shot.id);
+                      }
+                    }}
+                    onDragLeave={(e) => {
+                      if (
+                        fileDropShotId === shot.id &&
+                        !e.currentTarget.contains(
+                          e.relatedTarget as Node | null,
+                        )
+                      ) {
+                        setFileDropShotId(null);
+                      }
+                    }}
                     onDrop={(e) => {
                       e.preventDefault();
+                      setFileDropShotId(null);
                       if (busy) return;
+                      if (e.dataTransfer.files.length && onDropFiles) {
+                        e.stopPropagation();
+                        onDropFiles(shot.id, Array.from(e.dataTransfer.files));
+                        return;
+                      }
                       const draggedShotId = e.dataTransfer.getData(
                         'application/x-watercut-shot-card',
                       );
@@ -388,6 +419,7 @@ export function StoryboardView({
                     <div className="shot-tile-footer">
                       <button
                         className="quiet"
+                        title="前移镜头"
                         disabled={busy || shot.position === 0}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -398,6 +430,7 @@ export function StoryboardView({
                       </button>
                       <button
                         className="quiet"
+                        title="后移镜头"
                         disabled={
                           busy || shot.position === project.shots.length - 1
                         }
@@ -408,6 +441,34 @@ export function StoryboardView({
                       >
                         →
                       </button>
+                      {!checklist && onInsertAfter && (
+                        <button
+                          type="button"
+                          className="quiet"
+                          title="在此镜头后插入新镜头"
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onInsertAfter(shot.id);
+                          }}
+                        >
+                          + 插入
+                        </button>
+                      )}
+                      {!checklist && onDuplicate && (
+                        <button
+                          type="button"
+                          className="quiet"
+                          title="复制此镜头"
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDuplicate(shot.id);
+                          }}
+                        >
+                          复制
+                        </button>
+                      )}
                       <button
                         className="quiet danger-text"
                         disabled={busy}

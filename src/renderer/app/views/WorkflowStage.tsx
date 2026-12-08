@@ -10,14 +10,17 @@ export function WorkflowStage({ model }: { model: AppModel }) {
   const {
     busy,
     changeView,
+    dropExternalFiles,
     dropResource,
     duration,
+    moveIdeaOnBoard,
     patchBlock,
     patchMeta,
     patchShot,
     prepareOrder,
     project,
     run,
+    runQuiet,
     select,
     selectedIdeas,
     selection,
@@ -61,13 +64,14 @@ export function WorkflowStage({ model }: { model: AppModel }) {
             </div>
           </div>
           <p className="muted">
-            框选或 Ctrl 多选。从资源栏拖入卡片；从连接点拉线，写下衔接想法。
+            框选或 Ctrl
+            多选；支持从资源栏或电脑文件夹直接拖入图频卡片，拉线写衔接想法。
           </p>
           {!project.ideas.length && (
             <div className="onboarding-banner">
               <strong>第一步：先把零散想法放到白板上</strong>
               <span>
-                可以从左侧新建一张项目灵感，或从全局总库把平时攒下的卡片拖进来。
+                可以从左侧新建一张项目灵感，从全局总库挑选，或直接把电脑里的图片/视频拖进来。
               </span>
               <div className="toolbar">
                 <button
@@ -108,13 +112,9 @@ export function WorkflowStage({ model }: { model: AppModel }) {
               )
             }
             onPick={(id) => select('project', 'idea', id)}
-            onMove={(id, x, y) =>
-              void run(() =>
-                window.watercut.moveIdea(project.directory, id, x, y),
-              )
-            }
+            onMove={(id, x, y) => moveIdeaOnBoard(id, x, y)}
             onConnect={(source, target, sourceHandle, targetHandle) =>
-              void run(() =>
+              void runQuiet(() =>
                 window.watercut.connectIdeas(
                   project.directory,
                   source,
@@ -125,12 +125,12 @@ export function WorkflowStage({ model }: { model: AppModel }) {
               )
             }
             onDisconnect={(id) =>
-              void run(() =>
+              void runQuiet(() =>
                 window.watercut.disconnectIdeas(project.directory, id),
               )
             }
             onLabel={(id, label) =>
-              void run(() =>
+              void runQuiet(() =>
                 window.watercut.updateEdgeLabel(project.directory, id, label),
               )
             }
@@ -138,6 +138,12 @@ export function WorkflowStage({ model }: { model: AppModel }) {
               void dropResource(resource, undefined, {
                 x,
                 y,
+              })
+            }
+            onDropFiles={(files, x, y) =>
+              void dropExternalFiles(files, {
+                scope: 'project',
+                boardPoint: { x, y },
               })
             }
           />
@@ -148,7 +154,7 @@ export function WorkflowStage({ model }: { model: AppModel }) {
           project={project}
           busy={busy}
           onSection={(beforeId) =>
-            void run(() =>
+            void runQuiet(() =>
               window.watercut.createScriptSection(project.directory, {
                 title: '新标题',
                 beforeId,
@@ -156,17 +162,43 @@ export function WorkflowStage({ model }: { model: AppModel }) {
             )
           }
           onParagraph={(id) =>
-            void run(() =>
+            void runQuiet(() =>
               window.watercut.addScriptParagraph(project.directory, id),
             )
           }
+          onInsertAfter={(afterBlockId, sectionHeadingId) =>
+            void runQuiet(async () => {
+              const beforeIds = new Set(project.scriptBlocks.map((b) => b.id));
+              let next = await window.watercut.addScriptParagraph(
+                project.directory,
+                sectionHeadingId,
+              );
+              const created = next.scriptBlocks.find(
+                (b) => !beforeIds.has(b.id),
+              );
+              if (created) {
+                const ordered = next.scriptBlocks
+                  .map((b) => b.id)
+                  .filter((id) => id !== created.id);
+                const idx = ordered.indexOf(afterBlockId);
+                if (idx >= 0 && idx < ordered.length - 1) {
+                  ordered.splice(idx + 1, 0, created.id);
+                  next = await window.watercut.reorderScriptBlocks(
+                    project.directory,
+                    ordered,
+                  );
+                }
+              }
+              return next;
+            })
+          }
           onReorder={(ids) =>
-            void run(() =>
+            void runQuiet(() =>
               window.watercut.reorderScriptBlocks(project.directory, ids),
             )
           }
           onAdd={(kind) =>
-            void run(() =>
+            void runQuiet(() =>
               window.watercut.saveScriptBlock(project.directory, {
                 kind,
                 text: '',
@@ -176,7 +208,7 @@ export function WorkflowStage({ model }: { model: AppModel }) {
           onPatchBlock={patchBlock}
           onPatchShot={patchShot}
           onConvert={(ids) =>
-            void run(() =>
+            void runQuiet(() =>
               window.watercut.convertScriptBlocks(
                 project.directory,
                 ids,
@@ -184,36 +216,55 @@ export function WorkflowStage({ model }: { model: AppModel }) {
               ),
             )
           }
+          onAutoVisual={(blockId, getLatestText) =>
+            void runQuiet(async () => {
+              let next = await window.watercut.convertScriptBlocks(
+                project.directory,
+                [blockId],
+                crypto.randomUUID(),
+              );
+              const block = next.scriptBlocks.find((b) => b.id === blockId);
+              const shot = block?.shotId
+                ? next.shots.find((s) => s.id === block.shotId)
+                : undefined;
+              if (shot) {
+                next = await window.watercut.updateShot(
+                  project.directory,
+                  shot.id,
+                  {
+                    description: getLatestText(),
+                    actionDialogue: shot.actionDialogue,
+                    durationMs: shot.durationMs,
+                  },
+                );
+              }
+              return next;
+            })
+          }
           onSplit={(id, offset) => {
             if (!offset) {
               setMessage('请先把光标放在正文中间，再点拆分');
               return;
             }
-            if (
-              window.confirm(
-                '在光标处拆分正文？已关联镜头会拆成两个：第一镜保留主画面，新镜头留空并标记待检查。',
-              )
-            )
-              void run(() =>
-                window.watercut.splitScriptBlock(project.directory, id, offset),
-              );
+            void runQuiet(() =>
+              window.watercut.splitScriptBlock(project.directory, id, offset),
+            ).then((ok) => {
+              if (ok) setMessage('已在光标处拆分（可按 Ctrl+Z 撤回）');
+            });
           }}
           onMerge={(first, second) => {
-            if (
-              window.confirm(
-                '合并相邻段落？若已关联镜头，将保留第一镜的主画面，其他候选和来源合并，第二镜移除。',
-              )
-            )
-              void run(() =>
-                window.watercut.mergeScriptBlocks(
-                  project.directory,
-                  first,
-                  second,
-                ),
-              );
+            void runQuiet(() =>
+              window.watercut.mergeScriptBlocks(
+                project.directory,
+                first,
+                second,
+              ),
+            ).then((ok) => {
+              if (ok) setMessage('已合并相邻段落（可按 Ctrl+Z 撤回）');
+            });
           }}
           onDelete={(id) =>
-            void run(() =>
+            void runQuiet(() =>
               window.watercut.deleteScriptBlock(project.directory, id),
             )
           }
@@ -231,25 +282,129 @@ export function WorkflowStage({ model }: { model: AppModel }) {
           onNextStage={() => void changeView('preview')}
           onGoScript={() => void changeView('script')}
           onAdd={() =>
-            void run(() =>
+            void runQuiet(() =>
               window.watercut.addShot(project.directory, {
                 description: '新镜头',
                 durationMs: 3000,
               }),
             )
           }
+          onInsertAfter={(afterShotId) =>
+            void runQuiet(async () => {
+              const beforeIds = new Set(project.shots.map((s) => s.id));
+              let next = await window.watercut.addShot(project.directory, {
+                description: '新镜头',
+                durationMs: 3000,
+              });
+              const created = next.shots.find((s) => !beforeIds.has(s.id));
+              if (created) {
+                const ordered = next.shots
+                  .map((s) => s.id)
+                  .filter((id) => id !== created.id);
+                const idx = ordered.indexOf(afterShotId);
+                if (idx >= 0 && idx < ordered.length - 1) {
+                  ordered.splice(idx + 1, 0, created.id);
+                  next = await window.watercut.reorderShots(
+                    project.directory,
+                    ordered,
+                  );
+                }
+                select('project', 'shot', created.id);
+              }
+              return next;
+            })
+          }
+          onDuplicate={(sourceShotId) =>
+            void runQuiet(async () => {
+              const src = project.shots.find((s) => s.id === sourceShotId);
+              if (!src) return null;
+              const beforeIds = new Set(project.shots.map((s) => s.id));
+              let next = await window.watercut.addShot(project.directory, {
+                description: src.description
+                  ? `${src.description}（副本）`
+                  : '新镜头（副本）',
+                durationMs: src.durationMs,
+              });
+              const created = next.shots.find((s) => !beforeIds.has(s.id));
+              if (created) {
+                next = await window.watercut.updateShot(
+                  project.directory,
+                  created.id,
+                  {
+                    description: src.description
+                      ? `${src.description}（副本）`
+                      : '新镜头（副本）',
+                    actionDialogue: src.actionDialogue,
+                    durationMs: src.durationMs,
+                  },
+                );
+                next = await window.watercut.updateShotMetadata(
+                  project.directory,
+                  created.id,
+                  {
+                    ...created,
+                    status: src.status,
+                    scene: src.scene,
+                    timeOfDay: src.timeOfDay,
+                    shotSize: src.shotSize,
+                    movement: src.movement,
+                    props: src.props,
+                    productionState: src.productionState,
+                  },
+                );
+                const binding = project.shotAssets.find(
+                  (b) => b.shotId === src.id,
+                );
+                if (binding) {
+                  next = await window.watercut.linkAsset(
+                    project.directory,
+                    created.id,
+                    binding.assetId,
+                  );
+                  if (binding.inMs > 0 || binding.outMs !== null) {
+                    next = await window.watercut.updateTrim(
+                      project.directory,
+                      created.id,
+                      binding.inMs,
+                      binding.outMs,
+                    );
+                  }
+                }
+                const ordered = next.shots
+                  .map((s) => s.id)
+                  .filter((id) => id !== created.id);
+                const idx = ordered.indexOf(sourceShotId);
+                if (idx >= 0 && idx < ordered.length - 1) {
+                  ordered.splice(idx + 1, 0, created.id);
+                  next = await window.watercut.reorderShots(
+                    project.directory,
+                    ordered,
+                  );
+                }
+                select('project', 'shot', created.id);
+              }
+              return next;
+            })
+          }
           onPatch={patchShot}
           onDrop={(id, resource) => void dropResource(resource, id)}
+          onDropFiles={(id, files) =>
+            void dropExternalFiles(files, { scope: 'project', shotId: id })
+          }
           onMove={(id, offset) =>
-            void run(() =>
+            void runQuiet(() =>
               window.watercut.moveShot(project.directory, id, offset),
             )
           }
           onReorder={(ids) =>
-            void run(() => window.watercut.reorderShots(project.directory, ids))
+            void runQuiet(() =>
+              window.watercut.reorderShots(project.directory, ids),
+            )
           }
           onDelete={(id) =>
-            void run(() => window.watercut.deleteShot(project.directory, id))
+            void runQuiet(() =>
+              window.watercut.deleteShot(project.directory, id),
+            )
           }
           filter={shotListFilter}
           onFilter={setShotListFilter}
@@ -273,13 +428,15 @@ export function WorkflowStage({ model }: { model: AppModel }) {
         <PreviewView
           project={project}
           busy={busy}
-          onRun={run}
+          onRun={runQuiet}
           onSelect={(id) => select('project', 'shot', id)}
           onReorder={(ids) =>
-            void run(() => window.watercut.reorderShots(project.directory, ids))
+            void runQuiet(() =>
+              window.watercut.reorderShots(project.directory, ids),
+            )
           }
           onTrim={(id, inMs, outMs) =>
-            void run(() =>
+            void runQuiet(() =>
               window.watercut.updateTrim(project.directory, id, inMs, outMs),
             )
           }

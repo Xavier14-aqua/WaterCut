@@ -37,15 +37,31 @@ export function ProjectHome({ model }: { model: AppModel }) {
           <div className="toolbar">
             <input
               aria-label="新项目名称"
-              placeholder="项目名称"
+              placeholder="输入项目名称（留空默认“未命名项目”，回车直接创建）"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !busy) {
+                  e.preventDefault();
+                  void run(async () => {
+                    const p = await window.watercut.createProject(
+                      name.trim() || '未命名项目',
+                    );
+                    setMode('project');
+                    setView('board');
+                    setName('');
+                    return p;
+                  });
+                }
+              }}
             />
             <button
-              disabled={busy || !name.trim()}
+              disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  const p = await window.watercut.createProject(name);
+                  const p = await window.watercut.createProject(
+                    name.trim() || '未命名项目',
+                  );
                   setMode('project');
                   setView('board');
                   setName('');

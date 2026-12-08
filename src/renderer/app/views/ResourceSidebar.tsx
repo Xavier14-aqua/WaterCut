@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { LibraryBrowser } from '../../features/library';
 import { ResourceCards } from '../../features/resources';
 import type { AppModel } from '../useAppController';
@@ -6,6 +7,7 @@ export function ResourceSidebar({ model }: { model: AppModel }) {
   const {
     attach,
     busy,
+    dropExternalFiles,
     duration,
     filteredAssets,
     filteredIdeas,
@@ -24,9 +26,35 @@ export function ResourceSidebar({ model }: { model: AppModel }) {
     setResourceTab,
     setSelectedIdeas,
   } = model;
+  const [draggingFiles, setDraggingFiles] = useState(false);
   if (!project) return null;
   return (
-    <aside className="resources-sidebar">
+    <aside
+      className={`resources-sidebar ${draggingFiles ? 'file-drop-active' : ''}`}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+          setDraggingFiles(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setDraggingFiles(false);
+        }
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setDraggingFiles(false);
+        void dropExternalFiles(
+          Array.from(e.dataTransfer.files),
+          resourceScope === 'library'
+            ? { scope: 'library' }
+            : { scope: 'project' },
+        );
+      }}
+    >
       <div className="segmented">
         <button
           className={resourceScope === 'project' ? 'active' : ''}
@@ -49,6 +77,9 @@ export function ResourceSidebar({ model }: { model: AppModel }) {
           onAdd={attach}
           onCreate={() => setEditor('library')}
           onImport={() => void run(() => window.watercut.importLibraryAssets())}
+          onDropFiles={(files) =>
+            void dropExternalFiles(files, { scope: 'library' })
+          }
           onError={setMessage}
           onDuration={(id, d) => duration('library', id, d)}
         />
@@ -82,7 +113,7 @@ export function ResourceSidebar({ model }: { model: AppModel }) {
             className="search"
             aria-label="搜索项目资源"
             value={resourceSearch}
-            placeholder="搜索本项目…"
+            placeholder="搜索本项目（可直接拖入本地图频）…"
             onChange={(e) => setResourceSearch(e.target.value)}
           />
           {resourceTab === 'assets' && (

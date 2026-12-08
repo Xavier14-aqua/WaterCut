@@ -107,7 +107,7 @@ textarea:focus-visible,
   background: transparent;
   border: 0;
   padding: 0 0 0 3px;
-  margin: 24px 0;
+  margin: 12px 0;
   max-width: none;
   counter-reset: script-section;
 }
@@ -131,12 +131,12 @@ textarea:focus-visible,
 }
 .document-editor textarea {
   border-color: transparent;
-  padding: 7px 0;
+  padding: 6px 0;
   background: var(--paper);
   color: var(--ink);
-  font-size: 16px;
-  line-height: 1.8;
-  min-height: 126px;
+  font-size: 15.5px;
+  line-height: 1.75;
+  min-height: 64px;
 }
 .script-block.heading textarea {
   font-size: 20px;
@@ -146,7 +146,7 @@ textarea:focus-visible,
 .av-editor {
   display: grid;
   gap: 12px;
-  margin-top: 22px;
+  margin-top: 12px;
 }
 .av-editor .script-block {
   border: 1px solid var(--border);
@@ -166,8 +166,8 @@ textarea:focus-visible,
   gap: 8px;
 }
 .av-editor textarea {
-  min-height: 130px;
-  font-size: 13px;
+  min-height: 76px;
+  font-size: 13.5px;
 }
 .script-section-heading::before {
   content: counter(script-section, decimal-leading-zero);

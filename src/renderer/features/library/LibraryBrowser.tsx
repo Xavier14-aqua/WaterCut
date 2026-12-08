@@ -21,6 +21,7 @@ export function LibraryBrowser({
   onAdd,
   onCreate,
   onImport,
+  onDropFiles,
   onToggle,
   selected = [],
   onError,
@@ -34,6 +35,7 @@ export function LibraryBrowser({
   onAdd?: (kind: 'idea' | 'asset', id: string, copy?: boolean) => void;
   onCreate: () => void;
   onImport: () => void;
+  onDropFiles?: (files: File[]) => void;
   onToggle?: (id: string) => void;
   selected?: string[];
   onError: (message: string) => void;
@@ -45,7 +47,8 @@ export function LibraryBrowser({
     [query, setQuery] = useState<LibraryQuery>({}),
     [page, setPage] = useState<LibraryPage | null>(null),
     [loading, setLoading] = useState(false),
-    [group, setGroup] = useState('none');
+    [group, setGroup] = useState('none'),
+    [draggingFiles, setDraggingFiles] = useState(false);
   const boxView = useIdeaBoxView(`library:${page?.id ?? ''}`);
   const boxFilter =
     tab === 'ideas' && !compact && boxView.layout === 'boxed'
@@ -127,8 +130,26 @@ export function LibraryBrowser({
         ];
   return (
     <section
-      className={`library-browser ${compact ? 'compact' : ''}`}
+      className={`library-browser ${compact ? 'compact' : ''} ${draggingFiles ? 'file-drop-active' : ''}`}
       aria-label="全局资源库"
+      onDragOver={(e) => {
+        if (onDropFiles && e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+          setDraggingFiles(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setDraggingFiles(false);
+        }
+      }}
+      onDrop={(e) => {
+        if (!onDropFiles || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setDraggingFiles(false);
+        onDropFiles(Array.from(e.dataTransfer.files));
+      }}
     >
       <div className="section-heading library-browser-header">
         <h2>全局总库</h2>

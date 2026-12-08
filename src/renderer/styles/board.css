@@ -4,8 +4,8 @@
   background: var(--paper);
   border: 1px solid var(--ink);
   border-radius: 7px;
-  height: max(430px, calc(100vh - 320px));
-  margin-top: 22px;
+  height: max(460px, calc(100vh - 210px));
+  margin-top: 10px;
 }
 .idea-board .react-flow__node {
   padding: 0 !important;

@@ -1,21 +1,39 @@
 .ai-drawer {
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  margin: 30px 0 5px;
+  position: sticky;
+  bottom: 8px;
+  z-index: 20;
+  width: fit-content;
+  max-width: 100%;
+  margin: 14px 0 0 auto;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
   overflow: hidden;
+  background: var(--panel);
+  box-shadow: 0 4px 16px rgba(20, 26, 23, 0.1);
+}
+.ai-drawer.open {
+  z-index: 25;
+  width: min(490px, 100%);
+  border-radius: 10px;
+  border-color: var(--ink);
   background: var(--paper);
-  border-color: var(--border);
+  box-shadow: 0 12px 32px rgba(20, 26, 23, 0.18);
 }
 .ai-toggle {
   display: flex;
   align-items: center;
-  gap: 15px;
+  gap: 8px;
   width: 100%;
+  min-height: 36px;
   background: transparent;
   color: var(--accent);
-  padding: 16px 18px;
+  padding: 8px 16px;
   text-align: left;
-  font-size: 12px;
+  font-size: 12.5px;
+}
+.ai-drawer.open .ai-toggle {
+  padding: 11px 16px;
+  background: var(--panel);
 }
 .ai-toggle > span {
   margin-left: auto;

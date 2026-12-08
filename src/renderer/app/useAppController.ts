@@ -2,13 +2,15 @@ import { SaveCoordinator } from './save/SaveCoordinator';
 import { createProjectEditors } from './editing/project-editors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { projectDocument, type ProjectDocument } from '../../shared/document';
-import type {
-  ImportProgress,
-  LibraryPage,
-  Project,
-  ResourceDrag,
-  ShotListFilter,
-  StorageSettings,
+import {
+  emptyPayload,
+  type ImportProgress,
+  type LibraryAsset,
+  type LibraryPage,
+  type Project,
+  type ResourceDrag,
+  type ShotListFilter,
+  type StorageSettings,
 } from '../../shared/models';
 import { type Selection } from './selection';
 import { suggestedIdeaOrder } from '../../shared/duration';
@@ -77,14 +79,19 @@ export function useAppController() {
   const reported = useRef(new Set<string>());
   const libraryIdRef = useRef('');
   const undoStack = useRef<ProjectDocument[]>([]),
-    redoStack = useRef<ProjectDocument[]>([]);
+    redoStack = useRef<ProjectDocument[]>([]),
+    [, setHistoryTick] = useState(0);
+  function bumpHistory() {
+    setHistoryTick((n) => n + 1);
+  }
   function recordUndoSnapshot(current: Project | null) {
     if (!current) return;
     try {
       const snap = projectDocument(current);
       undoStack.current.push(snap);
-      if (undoStack.current.length > 20) undoStack.current.shift();
+      if (undoStack.current.length > 30) undoStack.current.shift();
       redoStack.current = [];
+      bumpHistory();
     } catch {
       /* Skip snapshot if intermediate state is not a complete document. */
     }
@@ -140,6 +147,7 @@ export function useAppController() {
       setOrder(null);
       undoStack.current = [];
       redoStack.current = [];
+      bumpHistory();
     }
     projectRef.current = remote;
     setProject(remote);
@@ -172,6 +180,91 @@ export function useAppController() {
   function schedule(key: string, action: () => Promise<Project>) {
     const id = projectRef.current?.id;
     if (id) saveCoordinator.schedule(id, key, action);
+  }
+  async function runQuiet(
+    action: () => Promise<unknown>,
+    applyResult: (project: Project) => void = applyProject,
+  ): Promise<boolean> {
+    if (busyRef.current) return false;
+    setMessage('保存中…');
+    const prevOp = running.current;
+    const operation = (async () => {
+      await prevOp.catch(() => undefined);
+      try {
+        await flush();
+        const before = projectRef.current;
+        const result = await action();
+        if (
+          result &&
+          typeof result === 'object' &&
+          'shots' in result &&
+          'directory' in result
+        ) {
+          const nextProj = result as Project;
+          if (
+            before &&
+            before.id === nextProj.id &&
+            nextProj.revision > before.revision
+          )
+            recordUndoSnapshot(before);
+          applyResult(nextProj);
+        }
+        setMessage(result === null ? '已取消' : '已保存');
+        return result !== null;
+      } catch (error) {
+        setMessage(`操作失败：${friendly(error)}`);
+        return false;
+      }
+    })();
+    running.current = operation;
+    return operation;
+  }
+
+  async function performHistory(isUndo: boolean) {
+    if (busyRef.current || !projectRef.current) return;
+    const stack = isUndo ? undoStack.current : redoStack.current;
+    if (!stack.length) return;
+    busyRef.current = true;
+    setBusy(true);
+    setMessage(isUndo ? '正在撤回…' : '正在重做…');
+    const prevOp = running.current;
+    const operation = (async () => {
+      await prevOp.catch(() => undefined);
+      try {
+        await flush();
+        const current = projectRef.current;
+        const target = stack.pop();
+        if (!current || !target) return false;
+        try {
+          const currentDoc = projectDocument(current);
+          if (isUndo) redoStack.current.push(currentDoc);
+          else undoStack.current.push(currentDoc);
+        } catch {}
+        bumpHistory();
+        const restored = await window.watercut.restoreProjectState(
+          current.directory,
+          target,
+        );
+        applyProject(restored);
+        setMessage(isUndo ? '已撤回' : '已重做');
+        return true;
+      } catch (error) {
+        setMessage(`操作失败：${friendly(error)}`);
+        return false;
+      } finally {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    })();
+    running.current = operation;
+    await operation;
+  }
+
+  function undo() {
+    void performHistory(true);
+  }
+  function redo() {
+    void performHistory(false);
   }
   function flush() {
     return saveCoordinator.flush();
@@ -268,34 +361,9 @@ export function useAppController() {
       const isRedo = key === 'y' || (key === 'z' && event.shiftKey);
       if (!isUndo && !isRedo) return;
       const stack = isUndo ? undoStack.current : redoStack.current;
-      const target = stack.pop();
-      if (!target) return;
+      if (!stack.length) return;
       event.preventDefault();
-      const current = projectRef.current;
-      try {
-        const currentDoc = projectDocument(current);
-        if (isUndo) redoStack.current.push(currentDoc);
-        else undoStack.current.push(currentDoc);
-      } catch {}
-      busyRef.current = true;
-      setBusy(true);
-      setMessage(isUndo ? '正在撤回…' : '正在重做…');
-      void (async () => {
-        try {
-          await flush();
-          const restored = await window.watercut.restoreProjectState(
-            current.directory,
-            target,
-          );
-          applyProject(restored);
-          setMessage(isUndo ? '已撤回' : '已重做');
-        } catch (error) {
-          setMessage(`操作失败：${friendly(error)}`);
-        } finally {
-          busyRef.current = false;
-          setBusy(false);
-        }
-      })();
+      void performHistory(isUndo);
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -330,7 +398,16 @@ export function useAppController() {
   }
 
   const { patchShot, patchMeta, patchIdea, patchTrim, patchBlock } = useMemo(
-    () => createProjectEditors({ projectRef, busyRef, optimistic, schedule }),
+    () =>
+      createProjectEditors({
+        projectRef,
+        busyRef,
+        hasPending: (projectId, key) =>
+          saveCoordinator.hasPending(projectId, key),
+        recordUndo: recordUndoSnapshot,
+        optimistic,
+        schedule,
+      }),
     [],
   );
   const select = useCallback(
@@ -441,7 +518,7 @@ export function useAppController() {
   ) {
     const p = projectRef.current;
     if (!p) return;
-    await run(async () => {
+    await runQuiet(async () => {
       let next = p,
         assetId = resource.id,
         ideaId = resource.id;
@@ -477,13 +554,177 @@ export function useAppController() {
       if (resource.kind === 'asset' && shotId) {
         const asset = next.assets.find((a) => a.id === assetId);
         if (!asset) throw new Error('素材不存在');
-        next =
-          asset.kind === 'audio'
-            ? await window.watercut.linkAudio(p.directory, shotId, assetId)
-            : await window.watercut.addCandidate(p.directory, shotId, assetId);
+        if (asset.kind === 'audio') {
+          next = await window.watercut.linkAudio(p.directory, shotId, assetId);
+        } else {
+          next = await window.watercut.addCandidate(
+            p.directory,
+            shotId,
+            assetId,
+          );
+          if (!next.shotAssets.some((b) => b.shotId === shotId)) {
+            next = await window.watercut.linkAsset(
+              p.directory,
+              shotId,
+              assetId,
+            );
+          }
+        }
       }
       return next;
     });
+  }
+
+  async function ingestExternalFilesToLibrary(
+    files: File[],
+  ): Promise<LibraryAsset[]> {
+    const localPaths: string[] = [];
+    const memoryFiles: File[] = [];
+    for (const file of files) {
+      const filePath = window.watercut.getFilePath(file);
+      if (filePath) localPaths.push(filePath);
+      else memoryFiles.push(file);
+    }
+    const collected: LibraryAsset[] = [];
+    if (localPaths.length) {
+      const fromDisk = await window.watercut.importLibraryFiles(localPaths);
+      collected.push(...fromDisk);
+    }
+    for (const file of memoryFiles) {
+      const buffer = await file.arrayBuffer();
+      const ext = file.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+      const fileName =
+        file.name && file.name !== 'image.png'
+          ? file.name
+          : `剪贴板_${Date.now()}.${ext}`;
+      const asset = await window.watercut.importLibraryPaste({
+        name: fileName,
+        bytes: new Uint8Array(buffer),
+      });
+      collected.push(asset);
+    }
+    return collected;
+  }
+
+  async function dropExternalFiles(
+    files: File[],
+    target:
+      | { scope: 'library' }
+      | {
+          scope: 'project';
+          shotId?: string;
+          boardPoint?: { x: number; y: number };
+        },
+  ) {
+    if (!files.length || busyRef.current) return;
+    await run(async () => {
+      const imported = await ingestExternalFilesToLibrary(files);
+      if (!imported.length) return null;
+      if (target.scope === 'library') {
+        return true;
+      }
+      const p = projectRef.current;
+      if (!p) return true;
+      let next = await window.watercut.attachLibraryAssets(
+        p.directory,
+        imported.map((a) => a.id),
+      );
+      const attachedAssets = imported
+        .map((libAsset) =>
+          next.assets.find((a) => a.sourceAssetId === libAsset.id),
+        )
+        .filter((a): a is NonNullable<typeof a> => !!a);
+
+      if (target.shotId && attachedAssets.length) {
+        let primaryBound = false;
+        for (const asset of attachedAssets) {
+          if (asset.kind === 'audio') {
+            next = await window.watercut.linkAudio(
+              p.directory,
+              target.shotId,
+              asset.id,
+            );
+          } else if (!primaryBound) {
+            next = await window.watercut.linkAsset(
+              p.directory,
+              target.shotId,
+              asset.id,
+            );
+            primaryBound = true;
+          } else {
+            next = await window.watercut.addCandidate(
+              p.directory,
+              target.shotId,
+              asset.id,
+            );
+          }
+        }
+        setSelection({
+          scope: 'project',
+          kind: 'shot',
+          id: target.shotId,
+        });
+      } else if (target.boardPoint && attachedAssets.length) {
+        for (let i = 0; i < attachedAssets.length; i++) {
+          const asset = attachedAssets[i];
+          const libAsset = imported[i];
+          const beforeIds = new Set(next.ideas.map((item) => item.id));
+          next = await window.watercut.createIdea(p.directory, {
+            kind: asset.kind === 'image' ? 'mood' : 'note',
+            text: asset.name.replace(/\.[^.]+$/, '') || asset.name,
+            tags: '',
+            notes: '',
+            payload: {
+              ...emptyPayload,
+              colors: libAsset?.palette.slice(0, 5) ?? [],
+            },
+            occurredAt: new Date().toISOString(),
+            media: [
+              {
+                assetId: asset.id,
+                role: asset.kind,
+                position: 0,
+                inMs: 0,
+                outMs: null,
+              },
+            ],
+          });
+          const created = next.ideas.find((item) => !beforeIds.has(item.id));
+          if (created) {
+            next = await window.watercut.moveIdea(
+              p.directory,
+              created.id,
+              Math.round(target.boardPoint.x + i * 36),
+              Math.round(target.boardPoint.y + i * 28),
+            );
+          }
+        }
+      } else {
+        setResourceScope('project');
+        setResourceTab('assets');
+      }
+      return next;
+    });
+  }
+
+  function moveIdeaOnBoard(id: string, x: number, y: number) {
+    const p = projectRef.current;
+    if (!p || busyRef.current) return;
+    const currentIdea = p.ideas.find((item) => item.id === id);
+    if (
+      currentIdea &&
+      Math.round(currentIdea.x) === Math.round(x) &&
+      Math.round(currentIdea.y) === Math.round(y)
+    )
+      return;
+    recordUndoSnapshot(p);
+    optimistic({
+      ...p,
+      ideas: p.ideas.map((item) => (item.id === id ? { ...item, x, y } : item)),
+    });
+    schedule(`move-idea:${id}`, () =>
+      window.watercut.moveIdea(p.directory, id, x, y),
+    );
   }
   function prepareOrder() {
     const p = projectRef.current;
@@ -522,8 +763,11 @@ export function useAppController() {
     attach,
     browseDuration,
     busy,
+    canRedo: redoStack.current.length > 0,
+    canUndo: undoStack.current.length > 0,
     changeMode,
     changeView,
+    dropExternalFiles,
     dropResource,
     duration,
     editor,
@@ -537,6 +781,7 @@ export function useAppController() {
     libraryView,
     message,
     mode,
+    moveIdeaOnBoard,
     name,
     order,
     orderWarning,
@@ -550,6 +795,7 @@ export function useAppController() {
     project,
     projectRef,
     readRecent,
+    redo,
     refresh,
     refreshed,
     relationNote,
@@ -557,6 +803,7 @@ export function useAppController() {
     resourceSearch,
     resourceTab,
     run,
+    runQuiet,
     select,
     selectedIdeas,
     selection,
@@ -585,6 +832,7 @@ export function useAppController() {
     showDelivery,
     showSettings,
     toggleGlobal,
+    undo,
     view,
   };
 }

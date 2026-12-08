@@ -97,6 +97,7 @@ export function IdeaBoard({
   onSelection,
   onPick,
   onDropResource,
+  onDropFiles,
   onLabel,
 }: {
   project: Project;
@@ -113,6 +114,7 @@ export function IdeaBoard({
   onSelection?: (ids: string[]) => void;
   onPick?: (id: string) => void;
   onDropResource?: (resource: ResourceDrag, x: number, y: number) => void;
+  onDropFiles?: (files: File[], x: number, y: number) => void;
   onLabel?: (id: string, label: string) => void;
 }) {
   const flow = useRef<any>(null);
@@ -123,6 +125,7 @@ export function IdeaBoard({
     [setEdges],
   );
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [draggingFiles, setDraggingFiles] = useState(false);
   const ideasById = useMemo(
     () => new Map(project.ideas.map((idea) => [idea.id, idea])),
     [project.ideas],
@@ -268,13 +271,23 @@ export function IdeaBoard({
   return (
     <div className="board-wrap">
       <div
-        className="idea-board"
+        className={`idea-board ${draggingFiles ? 'file-drop-active' : ''}`}
         aria-label="灵感白板"
-        onDragOver={(e) => e.preventDefault()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (e.dataTransfer.types.includes('Files')) setDraggingFiles(true);
+        }}
+        onDragLeave={(e) => {
+          if (
+            !e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)
+          ) {
+            setDraggingFiles(false);
+          }
+        }}
         onDrop={(e) => {
           e.preventDefault();
+          setDraggingFiles(false);
           if (busy) return;
-          const resource = readResourceDrag(e);
           const point = flow.current?.screenToFlowPosition({
             x: e.clientX,
             y: e.clientY,
@@ -282,6 +295,11 @@ export function IdeaBoard({
             x: 0,
             y: 0,
           };
+          if (e.dataTransfer.files.length && onDropFiles) {
+            onDropFiles(Array.from(e.dataTransfer.files), point.x, point.y);
+            return;
+          }
+          const resource = readResourceDrag(e);
           if (resource) onDropResource?.(resource, point.x, point.y);
         }}
       >

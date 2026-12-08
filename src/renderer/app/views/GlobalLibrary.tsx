@@ -11,6 +11,7 @@ export function GlobalLibrary({ model }: { model: AppModel }) {
     attach,
     browseDuration,
     busy,
+    dropExternalFiles,
     duration,
     globalSelection,
     library,
@@ -50,30 +51,40 @@ export function GlobalLibrary({ model }: { model: AppModel }) {
               <p className="eyebrow">LIBRARY</p>
               <h1>平时囤下，创作时找到</h1>
             </div>
-            <div
-              className="library-scope-switch segmented"
-              aria-label="资源库范围"
-            >
+            <div className="toolbar">
               <button
-                className={libraryView === 'global' ? 'active' : ''}
+                type="button"
+                className="quiet"
                 disabled={busy}
-                onClick={() => {
-                  setLibraryView('global');
-                  setSelection(null);
-                }}
+                onClick={() => setMode('journal')}
               >
-                全局总库
+                ← 去随心记按日历快记
               </button>
-              <button
-                className={libraryView === 'project' ? 'active' : ''}
-                disabled={busy}
-                onClick={() => {
-                  setLibraryView('project');
-                  setSelection(null);
-                }}
+              <div
+                className="library-scope-switch segmented"
+                aria-label="资源库范围"
               >
-                项目库
-              </button>
+                <button
+                  className={libraryView === 'global' ? 'active' : ''}
+                  disabled={busy}
+                  onClick={() => {
+                    setLibraryView('global');
+                    setSelection(null);
+                  }}
+                >
+                  全局总库
+                </button>
+                <button
+                  className={libraryView === 'project' ? 'active' : ''}
+                  disabled={busy}
+                  onClick={() => {
+                    setLibraryView('project');
+                    setSelection(null);
+                  }}
+                >
+                  项目库
+                </button>
+              </div>
             </div>
           </div>
           {libraryView === 'global' ? (
@@ -146,6 +157,9 @@ export function GlobalLibrary({ model }: { model: AppModel }) {
                 onCreate={() => setEditor('library')}
                 onImport={() =>
                   void run(() => window.watercut.importLibraryAssets())
+                }
+                onDropFiles={(files) =>
+                  void dropExternalFiles(files, { scope: 'library' })
                 }
                 onToggle={toggleGlobal}
                 selected={globalSelection}

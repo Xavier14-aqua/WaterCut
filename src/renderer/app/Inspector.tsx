@@ -19,6 +19,7 @@ type InspectorProps = {
   onClose: () => void;
   onNotice: (text: string) => void;
   onRun: (action: () => Promise<unknown>) => Promise<boolean>;
+  onQuietRun?: (action: () => Promise<unknown>) => Promise<boolean>;
   onPatchShot: (shot: Shot, patch: Partial<Shot>) => void;
   onPatchMeta: (shot: Shot, patch: Partial<Shot>) => void;
   onPatchTrim: (
@@ -36,6 +37,7 @@ type InspectorProps = {
     duration: number,
   ) => void;
   autoSaveIdeas?: boolean;
+  onSelectShot?: (id: string) => void;
   onNavigateIdea?: (id: string) => void;
 };
 
@@ -49,6 +51,7 @@ export function Inspector(props: InspectorProps) {
     onClose,
     onNotice,
     onRun,
+    onQuietRun,
     onPatchShot,
     onPatchMeta,
     onPatchTrim,
@@ -56,6 +59,7 @@ export function Inspector(props: InspectorProps) {
     onRefresh,
     onDuration,
     autoSaveIdeas = true,
+    onSelectShot,
     onNavigateIdea,
   } = props;
   const {
@@ -164,10 +168,11 @@ export function Inspector(props: InspectorProps) {
           shot={shot}
           project={project}
           busy={busy}
-          onRun={onRun}
+          onRun={onQuietRun ?? onRun}
           onPatchShot={onPatchShot}
           onPatchMeta={onPatchMeta}
           onPatchTrim={onPatchTrim}
+          onSelectShot={onSelectShot}
         />
       )}
     </aside>

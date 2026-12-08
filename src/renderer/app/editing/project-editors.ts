@@ -4,6 +4,8 @@ import type { Project } from '../../../shared/models';
 interface EditorContext {
   projectRef: { current: Project | null };
   busyRef: { current: boolean };
+  hasPending: (projectId: string, key: string) => boolean;
+  recordUndo: (current: Project) => void;
   optimistic: (next: Project) => void;
   schedule: (key: string, action: () => Promise<Project>) => void;
 }
@@ -11,6 +13,8 @@ interface EditorContext {
 export function createProjectEditors({
   projectRef,
   busyRef,
+  hasPending,
+  recordUndo,
   optimistic,
   schedule,
 }: EditorContext) {
@@ -19,6 +23,8 @@ export function createProjectEditors({
     if (!p || busyRef.current) return;
     const old = p.shots.find((s) => s.id === _shot.id);
     if (!old) return;
+    const key = `shot:${old.id}`;
+    if (!hasPending(p.id, key)) recordUndo(p);
     const next = {
       ...old,
       ...patch,
@@ -27,9 +33,7 @@ export function createProjectEditors({
       ...p,
       shots: p.shots.map((s) => (s.id === next.id ? next : s)),
     });
-    schedule(`shot:${next.id}`, () =>
-      window.watercut.updateShot(p.directory, next.id, next),
-    );
+    schedule(key, () => window.watercut.updateShot(p.directory, next.id, next));
   }
 
   function patchMeta(_shot: Shot, patch: Partial<Shot>) {
@@ -37,6 +41,8 @@ export function createProjectEditors({
     if (!p || busyRef.current) return;
     const old = p.shots.find((s) => s.id === _shot.id);
     if (!old) return;
+    const key = `meta:${old.id}`;
+    if (!hasPending(p.id, key)) recordUndo(p);
     const next = {
       ...old,
       ...patch,
@@ -45,7 +51,7 @@ export function createProjectEditors({
       ...p,
       shots: p.shots.map((s) => (s.id === next.id ? next : s)),
     });
-    schedule(`meta:${next.id}`, () =>
+    schedule(key, () =>
       window.watercut.updateShotMetadata(p.directory, next.id, next),
     );
   }
@@ -53,6 +59,8 @@ export function createProjectEditors({
   function patchIdea(id: string, input: IdeaInput) {
     const p = projectRef.current;
     if (!p || busyRef.current) return;
+    const key = `idea:${id}`;
+    if (!hasPending(p.id, key)) recordUndo(p);
     optimistic({
       ...p,
       ideas: p.ideas.map((i) =>
@@ -65,9 +73,7 @@ export function createProjectEditors({
           : i,
       ),
     });
-    schedule(`idea:${id}`, () =>
-      window.watercut.updateIdea(p.directory, id, input),
-    );
+    schedule(key, () => window.watercut.updateIdea(p.directory, id, input));
   }
 
   function patchTrim(
@@ -81,6 +87,8 @@ export function createProjectEditors({
     if (!p || busyRef.current) return;
     const old = p.shotAssets.find((b) => b.shotId === id);
     if (!old) return;
+    const key = `trim:${id}`;
+    if (!hasPending(p.id, key)) recordUndo(p);
     const value = {
       ...old,
       ...patch,
@@ -89,7 +97,7 @@ export function createProjectEditors({
       ...p,
       shotAssets: p.shotAssets.map((b) => (b.shotId === id ? value : b)),
     });
-    schedule(`trim:${id}`, () =>
+    schedule(key, () =>
       window.watercut.updateTrim(p.directory, id, value.inMs, value.outMs),
     );
   }
@@ -97,6 +105,8 @@ export function createProjectEditors({
   function patchBlock(block: ScriptBlock, text: string) {
     const p = projectRef.current;
     if (!p || busyRef.current) return;
+    const key = `block:${block.id}`;
+    if (!hasPending(p.id, key)) recordUndo(p);
     optimistic({
       ...p,
       scriptBlocks: p.scriptBlocks.map((b) =>
@@ -108,7 +118,7 @@ export function createProjectEditors({
           : b,
       ),
     });
-    schedule(`block:${block.id}`, () =>
+    schedule(key, () =>
       window.watercut.saveScriptBlock(p.directory, {
         id: block.id,
         kind: block.kind,

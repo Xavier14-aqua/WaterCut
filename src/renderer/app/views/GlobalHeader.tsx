@@ -4,12 +4,16 @@ import type { AppModel } from '../useAppController';
 export function GlobalHeader({ model }: { model: AppModel }) {
   const {
     busy,
+    canRedo,
+    canUndo,
     changeView,
     message,
     mode,
     project,
-    run,
+    redo,
+    runQuiet,
     setShowDelivery,
+    undo,
     view,
   } = model;
   const activeProject = mode === 'project' && project;
@@ -22,9 +26,12 @@ export function GlobalHeader({ model }: { model: AppModel }) {
             aria-label="项目名称"
             defaultValue={project.name}
             disabled={busy}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
             onBlur={(e) => {
               if (e.target.value.trim() && e.target.value !== project.name)
-                void run(() =>
+                void runQuiet(() =>
                   window.watercut.renameProject(
                     project.directory,
                     e.target.value,
@@ -58,6 +65,30 @@ export function GlobalHeader({ model }: { model: AppModel }) {
             ),
           )}
         </nav>
+      )}
+      {activeProject && (
+        <div className="header-history" role="group" aria-label="历史操作">
+          <button
+            type="button"
+            className="quiet history-btn"
+            aria-label="撤回"
+            title="撤回 (Ctrl+Z)"
+            disabled={busy || !canUndo}
+            onClick={undo}
+          >
+            ↶
+          </button>
+          <button
+            type="button"
+            className="quiet history-btn"
+            aria-label="重做"
+            title="重做 (Ctrl+Y)"
+            disabled={busy || !canRedo}
+            onClick={redo}
+          >
+            ↷
+          </button>
+        </div>
       )}
       {activeProject && (
         <button

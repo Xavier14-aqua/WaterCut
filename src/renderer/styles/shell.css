@@ -107,6 +107,21 @@
   background: var(--accent);
   color: var(--on-accent);
 }
+.header-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: 2px;
+  background: var(--panel);
+}
+.header-history .history-btn {
+  min-height: 30px;
+  padding: 3px 8px;
+  font-size: 15px;
+  line-height: 1;
+}
 .save-state {
   white-space: nowrap;
   color: var(--ink);

@@ -17,6 +17,7 @@ export function StudioWorkspace({ model }: { model: AppModel }) {
     project,
     refreshed,
     run,
+    runQuiet,
     select,
     selection,
     setMessage,
@@ -41,12 +42,14 @@ export function StudioWorkspace({ model }: { model: AppModel }) {
             onClose={() => setSelection(null)}
             onNotice={setMessage}
             onRun={run}
+            onQuietRun={runQuiet}
             onPatchShot={patchShot}
             onPatchMeta={patchMeta}
             onPatchTrim={patchTrim}
             onPatchIdea={patchIdea}
             onRefresh={refreshed}
             onDuration={duration}
+            onSelectShot={(id) => select('project', 'shot', id)}
             onNavigateIdea={(id) => select('library', 'idea', id)}
           />
         </UIErrorBoundary>

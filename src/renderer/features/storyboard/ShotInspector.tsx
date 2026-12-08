@@ -1,8 +1,13 @@
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import type { Project, Shot } from '../../../shared/models';
 import { statusLabel } from './StoryboardView';
 import { kindLabel } from '../resources';
 import { mediaUrl } from '../../platform/media-url';
+
+const SHOT_SIZE_PRESETS = ['特写', '近景', '中景', '全景', '远景'];
+const MOVEMENT_PRESETS = ['固定', '推', '拉', '摇', '移', '跟', '手持'];
+const TIME_OF_DAY_PRESETS = ['日', '夜', '清晨', '黄昏', '室内'];
+
 export function ShotInspector({
   shot,
   project,
@@ -11,6 +16,7 @@ export function ShotInspector({
   onPatchShot,
   onPatchMeta,
   onPatchTrim,
+  onSelectShot,
 }: {
   shot: Shot;
   project: Project;
@@ -22,13 +28,57 @@ export function ShotInspector({
     id: string,
     patch: { inMs?: number; outMs?: number | null },
   ) => void;
+  onSelectShot?: (id: string) => void;
 }) {
   const binding = project.shotAssets.find((b) => b.shotId === shot.id);
   const primary = project.assets.find((a) => a.id === binding?.assetId);
   const previewVideo = useRef<HTMLVideoElement | null>(null);
+  const prevShot =
+    shot.position > 0
+      ? project.shots.find((s) => s.position === shot.position - 1)
+      : undefined;
+  const nextShot =
+    shot.position < project.shots.length - 1
+      ? project.shots.find((s) => s.position === shot.position + 1)
+      : undefined;
+  const knownScenes = useMemo(() => {
+    const scenes = new Set<string>();
+    for (const s of project.shots) {
+      if (s.scene.trim()) scenes.add(s.scene.trim());
+    }
+    for (const idea of project.ideas) {
+      if (idea.payload.location.trim())
+        scenes.add(idea.payload.location.trim());
+    }
+    return [...scenes].slice(0, 12);
+  }, [project.shots, project.ideas]);
   return (
     <>
-      <h2>镜头 {shot.position + 1}</h2>
+      <div className="shot-inspector-header">
+        <h2>镜头 {shot.position + 1}</h2>
+        {onSelectShot && project.shots.length > 1 && (
+          <div className="shot-nav-pills">
+            <button
+              type="button"
+              className="quiet"
+              disabled={!prevShot}
+              title="切换上一镜头"
+              onClick={() => prevShot && onSelectShot(prevShot.id)}
+            >
+              ← 上一镜
+            </button>
+            <button
+              type="button"
+              className="quiet"
+              disabled={!nextShot}
+              title="切换下一镜头"
+              onClick={() => nextShot && onSelectShot(nextShot.id)}
+            >
+              下一镜 →
+            </button>
+          </div>
+        )}
+      </div>
       <label>
         画面
         <textarea
@@ -108,26 +158,115 @@ export function ShotInspector({
           </small>
         </summary>
         <div className="form-grid">
-          {(
-            [
-              ['scene', '场景'],
-              ['timeOfDay', '昼夜'],
-              ['shotSize', '景别'],
-              ['movement', '运镜'],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key}>
-              {label}
-              <input
+          <label>
+            场景
+            <input
+              list="shot-scene-options"
+              placeholder="输入或选择场景"
+              disabled={busy}
+              value={shot.scene}
+              onChange={(e) => onPatchMeta(shot, { scene: e.target.value })}
+            />
+          </label>
+          <label>
+            昼夜
+            <input
+              list="shot-time-options"
+              placeholder="如：日 / 夜 / 黄昏"
+              disabled={busy}
+              value={shot.timeOfDay}
+              onChange={(e) => onPatchMeta(shot, { timeOfDay: e.target.value })}
+            />
+          </label>
+          <label>
+            景别
+            <input
+              list="shot-size-options"
+              placeholder="如：特写 / 中景"
+              disabled={busy}
+              value={shot.shotSize}
+              onChange={(e) => onPatchMeta(shot, { shotSize: e.target.value })}
+            />
+          </label>
+          <label>
+            运镜
+            <input
+              list="shot-move-options"
+              placeholder="如：固定 / 推进"
+              disabled={busy}
+              value={shot.movement}
+              onChange={(e) => onPatchMeta(shot, { movement: e.target.value })}
+            />
+          </label>
+        </div>
+        <datalist id="shot-scene-options">
+          {knownScenes.map((v) => (
+            <option key={v} value={v} />
+          ))}
+        </datalist>
+        <datalist id="shot-time-options">
+          {TIME_OF_DAY_PRESETS.map((v) => (
+            <option key={v} value={v} />
+          ))}
+        </datalist>
+        <datalist id="shot-size-options">
+          {SHOT_SIZE_PRESETS.map((v) => (
+            <option key={v} value={v} />
+          ))}
+        </datalist>
+        <datalist id="shot-move-options">
+          {MOVEMENT_PRESETS.map((v) => (
+            <option key={v} value={v} />
+          ))}
+        </datalist>
+        {knownScenes.length > 0 && (
+          <div className="preset-chip-row" aria-label="复用已有场景">
+            <small>复用场景：</small>
+            {knownScenes.slice(0, 5).map((v) => (
+              <button
+                key={v}
+                type="button"
+                className={`preset-chip ${shot.scene === v ? 'active' : ''}`}
                 disabled={busy}
-                value={shot[key]}
-                onChange={(e) =>
-                  onPatchMeta(shot, {
-                    [key]: e.target.value,
-                  })
+                onClick={() =>
+                  onPatchMeta(shot, { scene: shot.scene === v ? '' : v })
                 }
-              />
-            </label>
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="preset-chip-row" aria-label="快捷景别">
+          <small>快捷景别：</small>
+          {SHOT_SIZE_PRESETS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              className={`preset-chip ${shot.shotSize === v ? 'active' : ''}`}
+              disabled={busy}
+              onClick={() =>
+                onPatchMeta(shot, { shotSize: shot.shotSize === v ? '' : v })
+              }
+            >
+              {v}
+            </button>
+          ))}
+        </div>
+        <div className="preset-chip-row" aria-label="快捷运镜">
+          <small>快捷运镜：</small>
+          {MOVEMENT_PRESETS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              className={`preset-chip ${shot.movement === v ? 'active' : ''}`}
+              disabled={busy}
+              onClick={() =>
+                onPatchMeta(shot, { movement: shot.movement === v ? '' : v })
+              }
+            >
+              {v}
+            </button>
           ))}
         </div>
         <label>

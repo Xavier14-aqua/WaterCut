@@ -92,6 +92,7 @@ export function MemoJournal({
   onIncubate,
   onPick,
   onAddToProject,
+  onOpenLibrary,
   onSaved,
   onRun,
   onNotice,
@@ -107,15 +108,17 @@ export function MemoJournal({
   onIncubate: () => void;
   onPick: (kind: 'idea' | 'asset', id: string) => void;
   onAddToProject?: (id: string) => void;
+  onOpenLibrary?: () => void;
   onSaved: () => void;
   onRun: (action: () => Promise<unknown>) => Promise<boolean>;
   onNotice: (message: string) => void;
 }) {
   const [pages, setPages] = useState<LibraryPage[]>([]);
+  const [searchPage, setSearchPage] = useState<LibraryPage | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [activeTag, setActiveTag] = useState<string | null>(null);
-  const [quickFilter, setQuickFilter] = useState<QuickFilter>(null);
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
   const [search, setSearch] = useState('');
   const [randomSeed, setRandomSeed] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -142,6 +145,27 @@ export function MemoJournal({
     };
   }, [refresh]);
 
+  useEffect(() => {
+    const q = search.trim();
+    if (!q) {
+      setSearchPage(null);
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      window.watercut
+        .readLibrary({ search: q, limit: 100, offset: 0 })
+        .then((res) => {
+          if (active) setSearchPage(res);
+        })
+        .catch(() => undefined);
+    }, 180);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [search, refresh]);
+
   const headPage = pages[0] ?? null;
   const libraryId = headPage?.id ?? '';
   const totalIdeas = headPage?.totalIdeas ?? 0;
@@ -153,21 +177,27 @@ export function MemoJournal({
         if (!idea.hidden && !map.has(idea.id)) map.set(idea.id, idea);
       }
     }
+    if (searchPage) {
+      for (const idea of searchPage.ideas) {
+        if (!idea.hidden && !map.has(idea.id)) map.set(idea.id, idea);
+      }
+    }
     return [...map.values()].sort((a, b) =>
       (b.occurredAt ?? b.recordedAt).localeCompare(
         a.occurredAt ?? a.recordedAt,
       ),
     );
-  }, [pages]);
+  }, [pages, searchPage]);
 
   const assetLookup = useMemo(() => {
     const map = new Map<string, LibraryAsset>();
-    for (const page of pages) {
+    const sources = searchPage ? [...pages, searchPage] : pages;
+    for (const page of sources) {
       for (const asset of page.assets) map.set(asset.id, asset);
       for (const asset of page.referenceAssets) map.set(asset.id, asset);
     }
     return map;
-  }, [pages]);
+  }, [pages, searchPage]);
 
   const dailyCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -440,6 +470,15 @@ export function MemoJournal({
             </div>
           )}
         </section>
+        {onOpenLibrary && (
+          <button
+            type="button"
+            className="secondary full-width compact-btn"
+            onClick={onOpenLibrary}
+          >
+            去总库管理素材与收纳盒 →
+          </button>
+        )}
       </aside>
 
       <div className="journal-stream-col">
@@ -448,79 +487,98 @@ export function MemoJournal({
           busy={busy}
           activeDate={selectedDate}
           recentTags={recentTags}
-          onSaved={onSaved}
+          onSaved={() => {
+            if (
+              quickFilter === null &&
+              !selectedDate &&
+              !activeTag &&
+              !search.trim()
+            ) {
+              setQuickFilter('all');
+            }
+            onSaved();
+          }}
           onNotice={onNotice}
         />
 
-        {streamVisible && (
-          <>
-            <div className="journal-toolbar">
-              <input
-                className="search"
-                aria-label="搜索日记与灵感"
-                placeholder="搜索正文、标签、地点或备注…"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              {quickFilter === 'random' && (
+        <div className="journal-toolbar">
+          <input
+            className="search"
+            aria-label="搜索日记与灵感"
+            placeholder="搜索全库日记、灵感、标签或地点…"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              if (event.target.value.trim() && quickFilter === null) {
+                setQuickFilter('all');
+              }
+            }}
+          />
+          {quickFilter === 'random' && (
+            <button
+              type="button"
+              className="secondary compact-btn"
+              onClick={() => setRandomSeed((s) => s + 1)}
+            >
+              换一条回顾
+            </button>
+          )}
+          {hasFilters && (
+            <div className="journal-active-filters">
+              {selectedDate && (
                 <button
                   type="button"
-                  className="secondary compact-btn"
-                  onClick={() => setRandomSeed((s) => s + 1)}
+                  className="filter-pill"
+                  onClick={() => setSelectedDate(null)}
                 >
-                  换一条回顾
+                  日期：{selectedDate} ×
                 </button>
               )}
-              {hasFilters && (
-                <div className="journal-active-filters">
-                  {selectedDate && (
-                    <button
-                      type="button"
-                      className="filter-pill"
-                      onClick={() => setSelectedDate(null)}
-                    >
-                      日期：{selectedDate} ×
-                    </button>
-                  )}
-                  {activeTag && (
-                    <button
-                      type="button"
-                      className="filter-pill"
-                      onClick={() => setActiveTag(null)}
-                    >
-                      #{activeTag} ×
-                    </button>
-                  )}
-                  {quickFilter !== null && quickFilter !== 'all' && (
-                    <button
-                      type="button"
-                      className="filter-pill"
-                      onClick={() => setQuickFilter('all')}
-                    >
-                      {quickFilter === 'diary'
-                        ? '仅看日记'
-                        : quickFilter === 'visual'
-                          ? '画面与情绪'
-                          : '随机漫步'}{' '}
-                      ×
-                    </button>
-                  )}
-                </div>
+              {activeTag && (
+                <button
+                  type="button"
+                  className="filter-pill"
+                  onClick={() => setActiveTag(null)}
+                >
+                  #{activeTag} ×
+                </button>
               )}
-              <button
-                type="button"
-                className="quiet"
-                onClick={() => {
-                  setSelectedDate(null);
-                  setActiveTag(null);
-                  setQuickFilter(null);
-                  setSearch('');
-                }}
-              >
-                收起列表
-              </button>
+              {quickFilter !== null && quickFilter !== 'all' && (
+                <button
+                  type="button"
+                  className="filter-pill"
+                  onClick={() => setQuickFilter('all')}
+                >
+                  {quickFilter === 'diary'
+                    ? '仅看日记'
+                    : quickFilter === 'visual'
+                      ? '画面与情绪'
+                      : '随机漫步'}{' '}
+                  ×
+                </button>
+              )}
             </div>
+          )}
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => {
+              if (streamVisible) {
+                setSelectedDate(null);
+                setActiveTag(null);
+                setQuickFilter(null);
+                setSearch('');
+              } else {
+                setQuickFilter('all');
+              }
+            }}
+          >
+            {streamVisible ? '专注输入' : `展开记录 (${totalIdeas})`}
+          </button>
+        </div>
 
+        {streamVisible && (
+          <>
             {selected.length > 0 && (
               <div className="journal-incubate-bar">
                 <span>已选 {selected.length} 条记录</span>

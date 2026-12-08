@@ -48,6 +48,9 @@ export function PreviewView({
     [zoom, setZoom] = useState(38),
     [resize, setResize] = useState<Resize | null>(null);
   const video = useRef<HTMLVideoElement>(null),
+    timelineScrollRef = useRef<HTMLDivElement>(null),
+    timelineTrackRef = useRef<HTMLDivElement>(null),
+    scrubbingRulerRef = useRef(false),
     playingRef = useRef(playing),
     cursorRef = useRef(cursor),
     clipsRef = useRef(clips),
@@ -240,6 +243,20 @@ export function PreviewView({
     return () => cancelAnimationFrame(handle);
   }, [playing, clip?.shot.id, playableVideo, ready, readyId, buffering, total]);
   useEffect(() => {
+    if (!playing) return;
+    const scroller = timelineScrollRef.current;
+    if (!scroller) return;
+    const playheadX = (cursor / 1000) * zoom;
+    const viewStart = scroller.scrollLeft;
+    const viewEnd = viewStart + scroller.clientWidth;
+    if (playheadX > viewEnd - 48) {
+      scroller.scrollLeft = Math.max(0, playheadX - 80);
+    } else if (playheadX < viewStart) {
+      scroller.scrollLeft = Math.max(0, playheadX - 24);
+    }
+  }, [playing, cursor, zoom]);
+
+  useEffect(() => {
     function key(event: KeyboardEvent) {
       if (
         event.target instanceof HTMLElement &&
@@ -249,6 +266,38 @@ export function PreviewView({
       if (event.code === 'Space') {
         event.preventDefault();
         toggle();
+        return;
+      }
+      if (event.key === 'Home' && total > 0) {
+        event.preventDefault();
+        jump(0);
+        return;
+      }
+      if (
+        (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        total > 0
+      ) {
+        event.preventDefault();
+        const dir = event.key === 'ArrowRight' ? 1 : -1;
+        if (event.shiftKey && clipsRef.current.length) {
+          const idx = clipsRef.current.findIndex(
+            (c) =>
+              cursorRef.current >= c.startMs &&
+              cursorRef.current < c.startMs + c.durationMs,
+          );
+          const curIdx = idx >= 0 ? idx : clipsRef.current.length - 1;
+          const nextIdx = Math.max(
+            0,
+            Math.min(clipsRef.current.length - 1, curIdx + dir),
+          );
+          jump(clipsRef.current[nextIdx]!.startMs);
+        } else {
+          jump(cursorRef.current + dir * 1000);
+        }
+        return;
       }
       if (event.key.toLowerCase() === 'm' && clip && !busy)
         onPatch(clip.shot, {
@@ -362,6 +411,28 @@ export function PreviewView({
   }
   const seconds = (ms: number) =>
     `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).padStart(4, '0')}`;
+  const rulerLabel = (sec: number) =>
+    `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  const trackWidth = Math.max(600, (total / 1000) * zoom);
+  const rulerTicks = useMemo(() => {
+    const maxSec = Math.max(10, Math.ceil(total / 1000));
+    const stepSec = zoom >= 32 ? 1 : 2;
+    const majorSec = zoom >= 70 ? 2 : zoom >= 32 ? 5 : 10;
+    const list: Array<{ sec: number; left: number; major: boolean }> = [];
+    for (let sec = 0; sec <= maxSec; sec += stepSec) {
+      const left = sec * zoom;
+      if (left > trackWidth - 2) break;
+      list.push({ sec, left, major: sec % majorSec === 0 });
+    }
+    return list;
+  }, [total, zoom, trackWidth]);
+  function seekAtClientX(clientX: number) {
+    const el = timelineTrackRef.current;
+    if (!el || !total) return;
+    const rect = el.getBoundingClientRect();
+    const rawMs = Math.round(((clientX - rect.left) / zoom) * 1000);
+    jump(rawMs);
+  }
   return (
     <section className="preview-view">
       <div className="section-heading">
@@ -517,7 +588,7 @@ export function PreviewView({
           <small className="muted" role="status">
             {notice ||
               clip.warning ||
-              '空格播放 / 暂停。拖动色块换序，拖动边缘调整时长。视频为粗剪预览。'}
+              '空格播放/暂停，←/→ 进退1秒，Shift+←/→ 切镜头，M 标待优化；点击刻度尺或色块任意位置精准定位。'}
           </small>
         </>
       )}
@@ -535,11 +606,53 @@ export function PreviewView({
           />
         </label>
       </div>
-      <div className="timeline-scroll">
+      <div className="timeline-scroll" ref={timelineScrollRef}>
+        <div
+          className="timeline-ruler"
+          style={{ width: trackWidth }}
+          aria-hidden="true"
+          onPointerDown={(e) => {
+            if (!total) return;
+            e.preventDefault();
+            scrubbingRulerRef.current = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            seekAtClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (!scrubbingRulerRef.current) return;
+            seekAtClientX(e.clientX);
+          }}
+          onPointerUp={() => {
+            scrubbingRulerRef.current = false;
+          }}
+          onPointerCancel={() => {
+            scrubbingRulerRef.current = false;
+          }}
+        >
+          {rulerTicks.map((t) => (
+            <span
+              key={t.sec}
+              className={`ruler-tick ${t.major ? 'major' : ''}`}
+              style={{ left: t.left }}
+            >
+              {t.major && <em>{rulerLabel(t.sec)}</em>}
+            </span>
+          ))}
+        </div>
         <div
           className="timeline-track"
+          ref={timelineTrackRef}
           style={{
-            width: Math.max(600, (total / 1000) * zoom),
+            width: trackWidth,
+          }}
+          onClick={(e) => {
+            if (
+              resize ||
+              (e.target instanceof HTMLElement &&
+                e.target.closest('.resize-handle'))
+            )
+              return;
+            seekAtClientX(e.clientX);
           }}
         >
           {clips.map((c) => {
@@ -557,7 +670,16 @@ export function PreviewView({
                   width: Math.max(12, ((c.durationMs + delta) / 1000) * zoom),
                 }}
                 draggable={!resize && !busy}
-                onClick={() => jump(c.startMs)}
+                onClick={(e) => {
+                  if (
+                    resize ||
+                    (e.target instanceof HTMLElement &&
+                      e.target.closest('.resize-handle'))
+                  )
+                    return;
+                  e.stopPropagation();
+                  seekAtClientX(e.clientX);
+                }}
                 onDragStart={(e) => {
                   setPlaying(false);
                   e.dataTransfer.setData(
